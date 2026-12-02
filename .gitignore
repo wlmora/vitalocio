@@ -5,3 +5,11 @@ dist/
 .env.*
 !.env.example
 .DS_Store
+*:Zone.Identifier
+
+# Impeccable ephemeral review & cache
+**/.impeccable/config.local.json
+**/.impeccable/hook.cache.json
+**/.impeccable/hook.pending.json
+**/.impeccable/*.png
+**/.impeccable/review/
