@@ -1,0 +1,189 @@
+---
+import { getImage } from 'astro:assets';
+import Button from '../ui/Button.astro';
+import Container from '../ui/Container.astro';
+import { heroMedia } from '../../data/media';
+
+const desktop = await getImage({
+  src: heroMedia.desktop,
+  width: 1920,
+  format: 'webp',
+  quality: 82,
+});
+
+const mobile = await getImage({
+  src: heroMedia.mobile,
+  width: 960,
+  format: 'webp',
+  quality: 82,
+});
+---
+
+<section class="hero surface-dark" aria-labelledby="hero-title">
+  <picture class="hero__media">
+    <source
+      media="(max-width: 47.999rem)"
+      srcset={mobile.src}
+      width={mobile.attributes.width}
+      height={mobile.attributes.height}
+      type="image/webp"
+    />
+    <img
+      src={desktop.src}
+      alt=""
+      width={desktop.attributes.width}
+      height={desktop.attributes.height}
+      fetchpriority="high"
+      decoding="async"
+      class="hero__image"
+    />
+  </picture>
+
+  <div class="hero__scrim" aria-hidden="true"></div>
+
+  <Container size="wide">
+    <!-- La clase va en un hijo propio: las clases pasadas a un componente no
+         reciben el data-astro-cid del padre y perderían el z-index. -->
+    <div class="hero__content-wrap">
+      <div class="hero__content">
+        <p class="eyebrow hero__eyebrow">Salud, prevención y ocio creativo</p>
+
+        <h1 id="hero-title" class="hero__title">
+          Tu vitalidad merece un espacio para <em>florecer</em>.
+        </h1>
+
+        <p class="hero__lead">
+          Experiencias, programas y espacios que combinan cuidado, creatividad y comunidad para que
+          vivir bien sea parte de tu rutina.
+        </p>
+
+        <div class="hero__actions">
+          <Button href="/#manifiesto" variant="primary" size="lg">Conoce VitalOcio</Button>
+        </div>
+      </div>
+    </div>
+  </Container>
+</section>
+
+<style>
+  .hero {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: flex-end;
+    min-height: max(40rem, 100svh);
+    overflow: hidden;
+    padding-block: 9rem 4rem;
+  }
+
+  .hero__media {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    display: block;
+  }
+
+  .hero__image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 72% center;
+  }
+
+  .hero__scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    /* Mobile: navy sólido bajo el texto y desvanecido en el tercio superior.
+       Medido sobre el cielo más claro de referencia: cian ≥ 4.5:1 e ivory ≥ 9:1
+       en la zona donde viven eyebrow, H1 y lead. */
+    background: linear-gradient(
+      to top,
+      var(--vc-navy-950) 0%,
+      color-mix(in oklab, var(--vc-navy-950) 98%, transparent) 45%,
+      color-mix(in oklab, var(--vc-navy-950) 96%, transparent) 65%,
+      color-mix(in oklab, var(--vc-navy-950) 90%, transparent) 75%,
+      color-mix(in oklab, var(--vc-navy-950) 70%, transparent) 85%,
+      color-mix(in oklab, var(--vc-navy-950) 35%, transparent) 94%,
+      transparent 100%
+    );
+    pointer-events: none;
+  }
+
+  .hero__content-wrap {
+    position: relative;
+    z-index: 2;
+  }
+
+  .hero__content {
+    max-width: 38rem;
+  }
+
+  .hero__eyebrow {
+    color: var(--color-brand-cyan-ink);
+  }
+
+  .hero__title {
+    margin-block: 1.25rem 1.5rem;
+    color: var(--color-text-primary);
+    font-family: var(--font-display);
+    font-size: var(--text-display);
+    font-weight: 500;
+    line-height: var(--text-display--line-height);
+    letter-spacing: var(--text-display--letter-spacing);
+  }
+
+  .hero__title em {
+    font-style: italic;
+    font-weight: 500;
+  }
+
+  .hero__lead {
+    max-width: 36rem;
+    color: var(--color-text-secondary);
+    font-size: var(--text-body-lg);
+    line-height: var(--text-body-lg--line-height);
+  }
+
+  .hero__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-block-start: 2rem;
+  }
+
+  @media (min-width: 48rem) {
+    .hero {
+      align-items: center;
+      min-height: clamp(36rem, 82svh, 52rem);
+      padding-block: 10rem 5rem;
+    }
+
+    .hero__image {
+      object-position: 68% center;
+    }
+
+    .hero__scrim {
+      background:
+        linear-gradient(
+          to bottom,
+          color-mix(in oklab, var(--vc-navy-950) 72%, transparent) 0%,
+          transparent 22%
+        ),
+        linear-gradient(
+          90deg,
+          color-mix(in oklab, var(--vc-navy-950) 95%, transparent) 0%,
+          color-mix(in oklab, var(--vc-navy-950) 88%, transparent) 40%,
+          color-mix(in oklab, var(--vc-navy-950) 76%, transparent) 62%,
+          color-mix(in oklab, var(--vc-navy-950) 55%, transparent) 78%,
+          color-mix(in oklab, var(--vc-navy-950) 28%, transparent) 90%,
+          transparent 100%
+        ),
+        linear-gradient(
+          to top,
+          color-mix(in oklab, var(--vc-navy-950) 70%, transparent) 0%,
+          transparent 26%
+        );
+    }
+  }
+</style>

@@ -1,0 +1,184 @@
+---
+import Container from '../ui/Container.astro';
+---
+
+<section id="manifiesto" class="manifesto surface-dark" aria-labelledby="manifesto-title">
+  <div class="manifesto__glows" aria-hidden="true">
+    <div class="manifesto__glow manifesto__glow--cyan animate-halo"></div>
+    <div class="manifesto__glow manifesto__glow--lime"></div>
+  </div>
+
+  <Container size="content">
+    <div class="manifesto__content">
+      <p class="eyebrow manifesto__eyebrow">Manifiesto</p>
+
+      <h2 id="manifesto-title" class="manifesto__title">
+        La vitalidad no se consume. <em>Se cultiva.</em>
+      </h2>
+
+      <div class="manifesto__divider" aria-hidden="true"></div>
+
+      <p class="manifesto__lead">
+        VitalOcio nace para devolverle al cuidado su dimensión más humana: el juego, el encuentro,
+        el movimiento y la pausa. Creamos experiencias y espacios donde la salud deja de ser una
+        obligación y se convierte en una forma de habitar la vida.
+      </p>
+
+      <p class="manifesto__body">
+        Creemos en el ocio creativo como práctica de prevención: pequeño, cotidiano y colectivo. Un
+        lugar para respirar, aprender y volver a empezar.
+      </p>
+
+      <p class="manifesto__signature">VitalOcio</p>
+    </div>
+  </Container>
+</section>
+
+<style>
+  .manifesto {
+    position: relative;
+    overflow: hidden;
+    padding-block: var(--spacing-section);
+  }
+
+  .manifesto__glows {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    /* Disuelve los halos antes de los bordes superior e inferior de la sección
+       para que el recorte de overflow:hidden nunca sea visible como un corte recto.
+       El mismo fundido de 4rem se replica en el Footer: la costura marina se lee
+       como una sola superficie. */
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      black 4rem,
+      black calc(100% - 4rem),
+      transparent 100%
+    );
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      black 4rem,
+      black calc(100% - 4rem),
+      transparent 100%
+    );
+  }
+
+  .manifesto__glow {
+    position: absolute;
+    width: 40rem;
+    height: 40rem;
+    border-radius: var(--radius-pill);
+    pointer-events: none;
+  }
+
+  .manifesto__glow--cyan {
+    inset-block-start: -8rem;
+    inset-inline-start: -8rem;
+    background: radial-gradient(
+      circle closest-side,
+      color-mix(in oklab, var(--vc-cyan) 24%, transparent),
+      transparent 55%
+    );
+  }
+
+  .manifesto__glow--lime {
+    inset-block-end: -8rem;
+    inset-inline-end: -8rem;
+    /* 40rem de caja → radio closest-side de 20rem. El degradado muere al 55 %
+       (11rem), y el centro queda a 12rem del borde inferior: 1rem de aire antes
+       del clip, de modo que nunca aparece un corte recto en la base. */
+    background: radial-gradient(
+      circle closest-side,
+      color-mix(in oklab, var(--vc-lime) 18%, transparent),
+      transparent 55%
+    );
+  }
+
+  /* En móvil el halo de 40rem desborda el viewport y se lee como un orbe
+     centrado; 24rem lo devuelve a la esquina y conserva ~1.4rem de aire
+     antes del borde inferior. */
+  @media (max-width: 47.999rem) {
+    .manifesto__glow {
+      width: 24rem;
+      height: 24rem;
+    }
+
+    .manifesto__glow--cyan {
+      inset-block-start: -4rem;
+      inset-inline-start: -4rem;
+    }
+
+    .manifesto__glow--lime {
+      inset-block-end: -4rem;
+      inset-inline-end: -4rem;
+    }
+  }
+
+  /* Variante quieta: conserva el halo, elimina el desplazamiento. */
+  @media (prefers-reduced-motion: reduce) {
+    .manifesto__glow--cyan {
+      animation: none;
+      opacity: 0.6;
+    }
+  }
+
+  .manifesto__content {
+    position: relative;
+    z-index: 1;
+    max-width: 56rem;
+  }
+
+  .manifesto__eyebrow {
+    color: var(--color-brand-cyan-ink);
+  }
+
+  .manifesto__title {
+    margin-block: 1.25rem 0;
+    color: var(--color-text-primary);
+    font-family: var(--font-display);
+    font-size: var(--text-h2);
+    font-weight: 500;
+    line-height: var(--text-h2--line-height);
+    letter-spacing: var(--text-h2--letter-spacing);
+  }
+
+  .manifesto__title em {
+    font-style: italic;
+    font-weight: 500;
+  }
+
+  .manifesto__divider {
+    width: 6rem;
+    height: 2px;
+    margin-block: 2rem;
+    background: linear-gradient(90deg, var(--vc-cyan), transparent);
+  }
+
+  .manifesto__lead {
+    max-width: 60ch;
+    color: var(--color-text-secondary);
+    font-size: var(--text-body-lg);
+    line-height: var(--text-body-lg--line-height);
+  }
+
+  .manifesto__body {
+    max-width: 60ch;
+    margin-block-start: 1.5rem;
+    color: var(--color-text-secondary);
+    font-size: var(--text-body-lg);
+    line-height: var(--text-body-lg--line-height);
+  }
+
+  .manifesto__signature {
+    margin-block-start: 2.5rem;
+    color: var(--color-brand-cyan-ink);
+    font-family: var(--font-display);
+    font-size: var(--text-h3);
+    font-style: italic;
+    font-weight: 500;
+  }
+</style>

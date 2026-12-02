@@ -1,0 +1,84 @@
+---
+import { getImage } from 'astro:assets';
+import { brand } from '../../data/brand';
+
+interface Props {
+  class?: string;
+  width?: number;
+  loading?: 'eager' | 'lazy';
+}
+
+const { class: className, width, loading = 'eager' } = Astro.props;
+
+const widthStyle = width
+  ? `--brand-logo-width: ${width}px`
+  : '--brand-logo-width: clamp(9.5rem, 20vw, 13.75rem)';
+
+const [lightMobile, lightDesktop, darkMobile, darkDesktop] = await Promise.all([
+  getImage({ src: brand.logos.light.mobile, width: 320, format: 'webp', quality: 90 }),
+  getImage({ src: brand.logos.light.desktop, width: 480, format: 'webp', quality: 90 }),
+  getImage({ src: brand.logos.dark.mobile, width: 320, format: 'webp', quality: 90 }),
+  getImage({ src: brand.logos.dark.desktop, width: 480, format: 'webp', quality: 90 }),
+]);
+---
+
+<span class:list={['brand-logo', className]} style={widthStyle}>
+  <picture class="brand-logo__variant brand-logo__variant--light">
+    <source
+      media="(max-width: 47.999rem)"
+      srcset={lightMobile.src}
+      width={lightMobile.attributes.width}
+      height={lightMobile.attributes.height}
+      type="image/webp"
+    />
+    <img
+      src={lightDesktop.src}
+      alt={brand.logoAlt}
+      width={lightDesktop.attributes.width}
+      height={lightDesktop.attributes.height}
+      loading={loading}
+      decoding="async"
+    />
+  </picture>
+
+  <picture class="brand-logo__variant brand-logo__variant--dark">
+    <source
+      media="(max-width: 47.999rem)"
+      srcset={darkMobile.src}
+      width={darkMobile.attributes.width}
+      height={darkMobile.attributes.height}
+      type="image/webp"
+    />
+    <img
+      src={darkDesktop.src}
+      alt={brand.logoAlt}
+      width={darkDesktop.attributes.width}
+      height={darkDesktop.attributes.height}
+      loading={loading}
+      decoding="async"
+    />
+  </picture>
+</span>
+
+<style>
+  .brand-logo {
+    display: inline-flex;
+    align-items: center;
+    line-height: 0;
+  }
+
+  .brand-logo__variant--light {
+    display: var(--brand-logo-light-display, block);
+  }
+
+  .brand-logo__variant--dark {
+    display: var(--brand-logo-dark-display, none);
+  }
+
+  .brand-logo img {
+    display: block;
+    width: var(--brand-logo-width, clamp(9.5rem, 20vw, 13.75rem));
+    max-width: 100%;
+    height: auto;
+  }
+</style>

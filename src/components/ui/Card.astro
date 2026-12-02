@@ -1,0 +1,19 @@
+---
+interface Props {
+  interactive?: boolean;
+  class?: string;
+}
+
+const { interactive = false, class: className } = Astro.props;
+---
+
+<div
+  class:list={[
+    'rounded-lg border border-border-subtle bg-bg-surface p-6 shadow-soft',
+    interactive &&
+      'transition-[transform,box-shadow,border-color] duration-200 ease-organic hover:-translate-y-0.5 hover:border-border-strong',
+    className,
+  ]}
+>
+  <slot />
+</div>

@@ -1,0 +1,35 @@
+---
+interface Props {
+  tone?: 'cyan' | 'lime' | 'amber' | 'magenta' | 'neutral';
+  class?: string;
+}
+
+const { tone = 'neutral', class: className } = Astro.props;
+
+/**
+ * El texto del badge usa siempre `--color-text-primary`.
+ * Los tintes al 10% bajan el contraste del acento por debajo de 4.5:1 en claro
+ * (cian 4.24, lima 4.32, ámbar 4.29) y en oscuro (magenta 4.13).
+ * El tono se comunica con punto y borde; el texto mantiene contraste AA.
+ */
+const toneClass = {
+  cyan: { frame: 'border-brand-cyan/40 bg-brand-cyan/10', dot: 'bg-brand-cyan' },
+  lime: { frame: 'border-brand-lime/40 bg-brand-lime/10', dot: 'bg-brand-lime' },
+  amber: { frame: 'border-brand-amber/40 bg-brand-amber/10', dot: 'bg-brand-amber' },
+  magenta: { frame: 'border-brand-magenta/40 bg-brand-magenta/10', dot: 'bg-brand-magenta' },
+  neutral: { frame: 'border-border-subtle bg-bg-elevated', dot: 'bg-text-muted' },
+} as const;
+
+const selected = toneClass[tone];
+---
+
+<span
+  class:list={[
+    'inline-flex items-center gap-1.5 rounded-pill border px-3 py-1 text-xs font-semibold text-text-primary',
+    selected.frame,
+    className,
+  ]}
+>
+  <span class:list={['size-1.5 shrink-0 rounded-pill', selected.dot]} aria-hidden="true"></span>
+  <slot />
+</span>

@@ -1,0 +1,11 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Hero from '../components/sections/Hero.astro';
+import ManifestoBand from '../components/sections/ManifestoBand.astro';
+import { siteConfig } from '../data/site';
+---
+
+<BaseLayout title={siteConfig.title} headerVariant="overlay">
+  <Hero />
+  <ManifestoBand />
+</BaseLayout>

@@ -1,0 +1,104 @@
+---
+interface Props {
+  variant?: 'primary' | 'secondary' | 'ghost';
+  size?: 'sm' | 'md' | 'lg';
+  href?: string;
+  type?: 'button' | 'submit' | 'reset';
+  disabled?: boolean;
+  class?: string;
+  ariaLabel?: string;
+}
+
+const {
+  variant = 'primary',
+  size = 'md',
+  href,
+  type = 'button',
+  disabled = false,
+  class: className,
+  ariaLabel,
+} = Astro.props;
+
+const variantClass = {
+  primary: 'btn--primary bg-action-primary text-action-primary-text hover:bg-action-primary-hover',
+  secondary:
+    'btn--secondary border border-border-strong bg-bg-surface text-text-primary hover:bg-bg-elevated',
+  ghost: 'btn--ghost text-text-primary hover:bg-bg-elevated',
+} as const;
+
+const sizeClass = {
+  sm: 'min-h-9 px-4 text-sm',
+  md: 'min-h-11 px-5 text-sm',
+  lg: 'min-h-12 px-6 text-body',
+} as const;
+
+const classes = [
+  'btn relative isolate inline-flex items-center justify-center gap-2 overflow-hidden rounded-pill font-sans font-semibold no-underline disabled:pointer-events-none disabled:opacity-50',
+  variantClass[variant],
+  sizeClass[size],
+  className,
+];
+---
+
+{
+  href ? (
+    <a href={href} class:list={classes} aria-label={ariaLabel}>
+      <span class="btn__content"><slot /></span>
+    </a>
+  ) : (
+    <button type={type} class:list={classes} aria-label={ariaLabel} disabled={disabled}>
+      <span class="btn__content"><slot /></span>
+    </button>
+  )
+}
+
+<style>
+  .btn {
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    /* Color es estado, no movimiento; el único desplazamiento es transform.
+       Incluir transform deja la pulsación interruptible y compuesta. */
+    transition:
+      background-color 160ms var(--ease-organic),
+      border-color 160ms var(--ease-organic),
+      color 160ms var(--ease-organic),
+      transform 160ms var(--ease-organic);
+  }
+
+  .btn:active {
+    transform: scale(0.98);
+  }
+
+  .btn__content {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+  }
+
+  .btn--primary::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background: radial-gradient(
+      circle at 28% 18%,
+      color-mix(in oklab, var(--vc-white) 32%, transparent),
+      transparent 58%
+    );
+    opacity: 0.55;
+    transition: opacity 200ms var(--ease-organic);
+    pointer-events: none;
+  }
+
+  /* El halo solo responde a punteros que pueden hover real; en táctil no queda pegado. */
+  @media (hover: hover) and (pointer: fine) {
+    .btn--primary:hover::before {
+      opacity: 0.9;
+    }
+  }
+</style>

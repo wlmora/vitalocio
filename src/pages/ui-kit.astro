@@ -1,0 +1,1065 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import BrandLogo from '../components/brand/BrandLogo.astro';
+import Badge from '../components/ui/Badge.astro';
+import Button from '../components/ui/Button.astro';
+import Card from '../components/ui/Card.astro';
+import Container from '../components/ui/Container.astro';
+
+const rawPalette = [
+  { name: 'navy-950', token: '--vc-navy-950', usage: 'Fondo oscuro y texto principal claro' },
+  { name: 'navy-900', token: '--vc-navy-900', usage: 'Superficie oscura' },
+  { name: 'navy-850', token: '--vc-navy-850', usage: 'Superficie elevada oscura' },
+  { name: 'navy-800', token: '--vc-navy-800', usage: 'Azul institucional' },
+  { name: 'navy-700', token: '--vc-navy-700', usage: 'Hover y bordes sobre oscuro' },
+  { name: 'ivory-50', token: '--vc-ivory-50', usage: 'Fondo claro principal' },
+  { name: 'ivory-100', token: '--vc-ivory-100', usage: 'Superficie elevada clara' },
+  { name: 'white', token: '--vc-white', usage: 'Tarjetas y superficies limpias' },
+  { name: 'slate-600', token: '--vc-slate-600', usage: 'Texto secundario claro' },
+  { name: 'slate-500', token: '--vc-slate-500', usage: 'Texto atenuado claro' },
+  { name: 'slate-400', token: '--vc-slate-400', usage: 'Texto atenuado oscuro' },
+  { name: 'slate-300', token: '--vc-slate-300', usage: 'Texto secundario oscuro' },
+  { name: 'cyan', token: '--vc-cyan', usage: 'Pulso vital y acción principal' },
+  { name: 'lime', token: '--vc-lime', usage: 'Naturaleza y crecimiento' },
+  { name: 'amber', token: '--vc-amber', usage: 'Energía solar y calidez' },
+  { name: 'magenta', token: '--vc-magenta', usage: 'Conexión y creatividad' },
+  { name: 'cyan-ink', token: '--vc-cyan-ink', usage: 'Texto cian sobre claro' },
+  { name: 'lime-ink', token: '--vc-lime-ink', usage: 'Texto lima sobre claro' },
+  { name: 'amber-ink', token: '--vc-amber-ink', usage: 'Texto ámbar sobre claro' },
+  { name: 'magenta-ink', token: '--vc-magenta-ink', usage: 'Texto magenta sobre claro' },
+] as const;
+
+const surfaceTokens = [
+  { name: 'bg-primary', token: '--color-bg-primary', usage: 'Fondo de página' },
+  { name: 'bg-surface', token: '--color-bg-surface', usage: 'Tarjetas y superficies' },
+  { name: 'bg-elevated', token: '--color-bg-elevated', usage: 'Superficie elevada' },
+  { name: 'action-primary', token: '--color-action-primary', usage: 'CTA principal' },
+  { name: 'action-primary-hover', token: '--color-action-primary-hover', usage: 'Hover del CTA' },
+  { name: 'overlay', token: '--color-overlay', usage: 'Scrims y overlays' },
+] as const;
+
+const textTokens = [
+  { name: 'text-primary', token: '--color-text-primary' },
+  { name: 'text-secondary', token: '--color-text-secondary' },
+  { name: 'text-muted', token: '--color-text-muted' },
+  { name: 'text-on-accent', token: '--color-text-on-accent' },
+  { name: 'brand-cyan-ink', token: '--color-brand-cyan-ink' },
+  { name: 'brand-lime-ink', token: '--color-brand-lime-ink' },
+  { name: 'brand-amber-ink', token: '--color-brand-amber-ink' },
+  { name: 'brand-magenta-ink', token: '--color-brand-magenta-ink' },
+] as const;
+
+const contrastRows = [
+  { combo: 'navy 950 sobre ivory 50', ratio: '17.20:1', usage: 'Texto principal claro' },
+  { combo: 'navy 950 sobre blanco', ratio: '18.00:1', usage: 'Texto principal claro' },
+  { combo: 'slate 600 sobre ivory 50', ratio: '7.24:1', usage: 'Texto secundario claro' },
+  { combo: 'ivory 50 sobre navy 950', ratio: '17.20:1', usage: 'Texto principal oscuro' },
+  { combo: 'slate 300 sobre navy 950', ratio: '12.13:1', usage: 'Texto secundario oscuro' },
+  { combo: 'navy 950 sobre cyan', ratio: '8.37:1', usage: 'Texto de CTA principal' },
+  { combo: 'navy 950 sobre lime', ratio: '9.11:1', usage: 'Texto sobre acento' },
+  { combo: 'navy 950 sobre amber', ratio: '8.38:1', usage: 'Texto sobre acento' },
+  { combo: 'navy 950 sobre magenta', ratio: '5.21:1', usage: 'Texto sobre acento' },
+  { combo: 'cyan-ink sobre ivory 50', ratio: '4.77:1', usage: 'Enlaces cian en claro' },
+  { combo: 'magenta-ink sobre ivory 50', ratio: '6.04:1', usage: 'Enlaces magenta en claro' },
+] as const;
+
+const radii = [
+  { name: 'xs', class: 'rounded-xs' },
+  { name: 'sm', class: 'rounded-sm' },
+  { name: 'md', class: 'rounded-md' },
+  { name: 'lg', class: 'rounded-lg' },
+  { name: 'xl', class: 'rounded-xl' },
+  { name: 'pill', class: 'rounded-pill' },
+] as const;
+
+const shadows = [
+  { name: 'soft', class: 'shadow-soft' },
+  { name: 'glow-cyan', class: 'shadow-glow-cyan' },
+] as const;
+
+const containers = [
+  { name: 'content', class: 'max-w-content', value: '75rem' },
+  { name: 'narrow', class: 'max-w-narrow', value: '48rem' },
+  { name: 'wide', class: 'max-w-wide', value: '90rem' },
+] as const;
+---
+
+<BaseLayout
+  title="UI Kit"
+  description="Catálogo interno de tokens, componentes y superficies del sistema de diseño VitalOcio."
+  noindex={true}
+  headerVariant="solid"
+>
+  <Container size="wide" class="py-section">
+    <header class="ui-hero">
+      <p class="eyebrow text-brand-cyan-ink">Sistema de diseño</p>
+      <h1 class="ui-title">UI Kit <em>VitalOcio</em></h1>
+      <p class="ui-lead">
+        Catálogo de tokens, tipografía, componentes y superficies. Esta página es una herramienta
+        interna de control de calidad y no debe indexarse.
+      </p>
+      <p class="ui-notice">Página interna de QA. No indexar.</p>
+
+      <div class="ui-toolbar">
+        <div class="theme-switcher" role="group" aria-label="Tema de la página">
+          <button type="button" data-theme="system" aria-pressed="true">Sistema</button>
+          <button type="button" data-theme="light" aria-pressed="false">Claro</button>
+          <button type="button" data-theme="dark" aria-pressed="false">Oscuro</button>
+        </div>
+        <a href="/" class="ui-back">Volver a la landing</a>
+      </div>
+    </header>
+
+    <section id="color" class="ui-section" aria-labelledby="color-title">
+      <div class="ui-section__head">
+        <p class="eyebrow text-brand-cyan-ink">01 · Color</p>
+        <h2 id="color-title" class="text-h2 font-display">Paleta y tokens</h2>
+        <p class="ui-section__lead">
+          La paleta cruda vive solo en <code>global.css</code>. Los componentes consumen tokens
+          semánticos y nunca valores hexadecimales sueltos.
+        </p>
+      </div>
+
+      <h3 class="ui-subtitle">Paleta cruda</h3>
+      <div class="swatch-grid">
+        {
+          rawPalette.map((color) => (
+            <div class="swatch-card">
+              <div
+                class="swatch"
+                style={`background-color: var(${color.token})`}
+                aria-hidden="true"
+              />
+              <p class="swatch__name">{color.name}</p>
+              <p class="swatch__token">{color.token}</p>
+              <p class="swatch__usage">{color.usage}</p>
+            </div>
+          ))
+        }
+      </div>
+
+      <h3 class="ui-subtitle">Tokens semánticos de superficie</h3>
+      <div class="swatch-grid swatch-grid--compact">
+        {
+          surfaceTokens.map((token) => (
+            <div class="swatch-card">
+              <div
+                class="swatch swatch--short"
+                style={`background-color: var(${token.token})`}
+                aria-hidden="true"
+              />
+              <p class="swatch__name">{token.name}</p>
+              <p class="swatch__token">{token.token}</p>
+              <p class="swatch__usage">{token.usage}</p>
+            </div>
+          ))
+        }
+      </div>
+
+      <h3 class="ui-subtitle">Tokens de texto</h3>
+      <div class="text-token-grid">
+        {
+          textTokens.map((token) => (
+            <div class="text-token">
+              <p class="text-token__sample" style={`color: var(${token.token})`}>
+                VitalOcio cultiva vitalidad.
+              </p>
+              <p class="text-token__name">{token.name}</p>
+              <p class="text-token__token">{token.token}</p>
+            </div>
+          ))
+        }
+      </div>
+
+      <h3 class="ui-subtitle">Contraste verificado</h3>
+      <div class="table-wrap">
+        <table class="data-table">
+          <caption>Ratios calculados sobre los valores de referencia de la paleta.</caption>
+          <thead>
+            <tr>
+              <th scope="col">Combinación</th>
+              <th scope="col">Ratio</th>
+              <th scope="col">Uso permitido</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              contrastRows.map((row) => (
+                <tr>
+                  <td>{row.combo}</td>
+                  <td class="data-table__ratio">{row.ratio}</td>
+                  <td>{row.usage}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tipografia" class="ui-section" aria-labelledby="typography-title">
+      <div class="ui-section__head">
+        <p class="eyebrow text-brand-cyan-ink">02 · Tipografía</p>
+        <h2 id="typography-title" class="text-h2 font-display">Escala editorial</h2>
+        <p class="ui-section__lead">
+          Lora Variable para titulares y acentos; Plus Jakarta Sans Variable para cuerpo, interfaz
+          y controles.
+        </p>
+      </div>
+
+      <div class="type-stack">
+        <div>
+          <p class="type-label">--text-display · Lora 500</p>
+          <p class="text-display font-display">Tu vitalidad merece un espacio para <em>florecer</em>.</p>
+        </div>
+        <div>
+          <p class="type-label">--text-h2 · Lora 500</p>
+          <p class="text-h2 font-display">La vitalidad no se consume. <em>Se cultiva.</em></p>
+        </div>
+        <div>
+          <p class="type-label">--text-h3 · Lora 500</p>
+          <p class="text-h3 font-display">Un espacio para volver a empezar.</p>
+        </div>
+        <div>
+          <p class="type-label">--text-body-lg · Plus Jakarta Sans 400</p>
+          <p class="text-body-lg text-text-secondary">
+            Experiencias, programas y espacios que combinan cuidado, creatividad y comunidad.
+          </p>
+        </div>
+        <div>
+          <p class="type-label">--text-body · Plus Jakarta Sans 400</p>
+          <p class="text-body">
+            El ocio creativo como práctica de prevención: pequeño, cotidiano y colectivo.
+          </p>
+        </div>
+        <div class="type-inline">
+          <p class="text-sm">--text-sm · Interfaz y metadatos</p>
+          <p class="text-xs">--text-xs · Notas legales y ayudas</p>
+          <p class="eyebrow text-brand-cyan-ink">--text-eyebrow · Etiqueta</p>
+        </div>
+        <div>
+          <p class="type-label">Lora italic · Acento editorial</p>
+          <p class="text-h3 font-display italic">Cuidar también puede ser jugar.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="espaciado" class="ui-section" aria-labelledby="spacing-title">
+      <div class="ui-section__head">
+        <p class="eyebrow text-brand-cyan-ink">03 · Espaciado y forma</p>
+        <h2 id="spacing-title" class="text-h2 font-display">Ritmo, radios y sombras</h2>
+      </div>
+
+      <div class="token-grid">
+        <div class="token-panel">
+          <h3 class="ui-subtitle">Espaciado</h3>
+          <div class="spacing-row">
+            <span class="spacing-row__label">--spacing-gutter</span>
+            <span class="spacing-row__bar" style="width: var(--spacing-gutter)"></span>
+          </div>
+          <div class="spacing-row">
+            <span class="spacing-row__label">--spacing-section</span>
+            <span class="spacing-row__bar spacing-row__bar--section" style="width: var(--spacing-section)"></span>
+          </div>
+          <p class="token-note">
+            El gutter lateral se adapta con <code>clamp()</code>; el espaciado de sección reserva
+            el ritmo vertical de la landing.
+          </p>
+        </div>
+
+        <div class="token-panel">
+          <h3 class="ui-subtitle">Radios</h3>
+          <div class="shape-grid">
+            {
+              radii.map((radius) => (
+                <div class="shape-item">
+                  <div class:list={['shape-box', radius.class]} aria-hidden="true" />
+                  <span>{radius.name}</span>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+
+      <div class="token-grid">
+        <div class="token-panel">
+          <h3 class="ui-subtitle">Sombras</h3>
+          <div class="shadow-grid">
+            {
+              shadows.map((shadow) => (
+                <div class="shadow-item">
+                  <div class:list={['shadow-box', shadow.class]} aria-hidden="true" />
+                  <span>{shadow.name}</span>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+
+        <div class="token-panel">
+          <h3 class="ui-subtitle">Containers</h3>
+          <div class="container-stack">
+            {
+              containers.map((container) => (
+                <div class="container-row">
+                  <span class="container-row__label">{container.name} · {container.value}</span>
+                  <span class:list={['container-row__bar', container.class]} aria-hidden="true" />
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="componentes" class="ui-section" aria-labelledby="components-title">
+      <div class="ui-section__head">
+        <p class="eyebrow text-brand-cyan-ink">04 · Componentes</p>
+        <h2 id="components-title" class="text-h2 font-display">Piezas de interfaz</h2>
+      </div>
+
+      <div class="component-block">
+        <h3 class="ui-subtitle">Botones</h3>
+        <div class="component-row">
+          <Button variant="primary" size="lg">CTA principal</Button>
+          <Button variant="secondary" size="md">Secundario</Button>
+          <Button variant="ghost" size="md">Fantasma</Button>
+          <Button variant="primary" size="sm">Pequeño</Button>
+          <Button variant="primary" size="md" disabled={true}>Deshabilitado</Button>
+        </div>
+        <p class="token-note">
+          <code>Button</code> renderiza <code>&lt;a&gt;</code> si recibe <code>href</code>; en caso
+          contrario, <code>&lt;button&gt;</code>. Los tamaños <code>md</code> y <code>lg</code>
+          garantizan 44 px de alto mínimo.
+        </p>
+      </div>
+
+      <div class="component-block">
+        <h3 class="ui-subtitle">Badges</h3>
+        <div class="component-row">
+          <Badge tone="cyan">Cian</Badge>
+          <Badge tone="lime">Lima</Badge>
+          <Badge tone="amber">Ámbar</Badge>
+          <Badge tone="magenta">Magenta</Badge>
+          <Badge tone="neutral">Neutral</Badge>
+        </div>
+      </div>
+
+      <div class="component-block">
+        <h3 class="ui-subtitle">Cards</h3>
+        <div class="card-grid">
+          <Card>
+            <p class="eyebrow text-brand-cyan-ink">Card base</p>
+            <p class="text-h3 font-display">Superficie sólida</p>
+            <p class="text-text-secondary">
+              Borde sutil, sombra suave y sin glassmorphism. El contenido respira.
+            </p>
+          </Card>
+          <Card interactive={true}>
+            <p class="eyebrow text-brand-lime-ink">Card interactiva</p>
+            <p class="text-h3 font-display">Con elevación</p>
+            <p class="text-text-secondary">
+              La elevación se resuelve con transformación y sombra; no cambia el layout.
+            </p>
+          </Card>
+        </div>
+      </div>
+
+      <div class="component-block">
+        <h3 class="ui-subtitle">Enlaces y controles nativos</h3>
+        <p class="text-body">
+          Un <a href="/#manifiesto" class="inline-link">enlace de ejemplo</a> dentro de un párrafo
+          conserva el subrayado y el foco visible.
+        </p>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="demo-name">Nombre</label>
+            <input id="demo-name" name="name" type="text" autocomplete="name" placeholder="Tu nombre" />
+            <p class="field__help">Ayuda breve asociada al campo.</p>
+          </div>
+
+          <div class="field">
+            <label for="demo-email">Correo</label>
+            <input
+              id="demo-email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              placeholder="nombre@ejemplo.com"
+              aria-invalid="true"
+              aria-describedby="demo-email-error"
+            />
+            <p id="demo-email-error" class="field__error">El correo no tiene un formato válido.</p>
+          </div>
+
+          <div class="field">
+            <label for="demo-interest">Interés</label>
+            <select id="demo-interest" name="interest">
+              <option>Experiencias</option>
+              <option>Programas</option>
+              <option>Espacios</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="demo-message">Mensaje</label>
+            <textarea id="demo-message" name="message" rows="3" placeholder="Cuéntanos qué necesitas"></textarea>
+          </div>
+
+          <div class="field field--inline">
+            <input id="demo-check" name="check" type="checkbox" />
+            <label for="demo-check">Acepto recibir información de VitalOcio.</label>
+          </div>
+
+          <div class="field field--inline">
+            <input id="demo-radio" name="radio" type="radio" />
+            <label for="demo-radio">Opción de ejemplo</label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="logotipos" class="ui-section" aria-labelledby="logos-title">
+      <div class="ui-section__head">
+        <p class="eyebrow text-brand-cyan-ink">05 · Marca</p>
+        <h2 id="logos-title" class="text-h2 font-display">Logotipos oficiales</h2>
+        <p class="ui-section__lead">
+          Cuatro WebP procesados con <code>astro:assets</code>. La variante visible se elige por
+          superficie y por tema, sin JavaScript.
+        </p>
+      </div>
+
+      <div class="logo-grid">
+        <div class="surface-light logo-panel">
+          <p class="eyebrow">Superficie clara</p>
+          <BrandLogo width={260} />
+          <p class="text-text-secondary">
+            Variante <code>light</code> para fondos marfil y blancos.
+          </p>
+        </div>
+        <div class="surface-dark logo-panel">
+          <p class="eyebrow">Superficie oscura</p>
+          <BrandLogo width={260} />
+          <p class="text-text-secondary">
+            Variante <code>dark</code> para Hero overlay, Footer y bloques marinos.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="superficies" class="ui-section" aria-labelledby="surfaces-title">
+      <div class="ui-section__head">
+        <p class="eyebrow text-brand-cyan-ink">06 · Superficies</p>
+        <h2 id="surfaces-title" class="text-h2 font-display">Claro y oscuro lado a lado</h2>
+      </div>
+
+      <div class="surface-grid">
+        <div class="surface-light surface-panel">
+          <p class="eyebrow">Superficie clara forzada</p>
+          <h3 class="text-h3 font-display">Texto navy sobre marfil</h3>
+          <p class="text-text-secondary">
+            Esta sección mantiene el tema claro aunque la página esté en oscuro.
+          </p>
+          <div class="component-row">
+            <Button variant="primary" size="sm">CTA</Button>
+            <Button variant="secondary" size="sm">Secundario</Button>
+          </div>
+          <label class="field field--inline" for="surface-light-check">
+            <input id="surface-light-check" type="checkbox" checked />
+            <span>Control nativo</span>
+          </label>
+        </div>
+
+        <div class="surface-dark surface-panel">
+          <p class="eyebrow">Superficie oscura forzada</p>
+          <h3 class="text-h3 font-display">Texto ivory sobre navy</h3>
+          <p class="text-text-secondary">
+            Esta sección mantiene el tema oscuro aunque la página esté en claro.
+          </p>
+          <div class="component-row">
+            <Button variant="primary" size="sm">CTA</Button>
+            <Button variant="secondary" size="sm">Secundario</Button>
+          </div>
+          <label class="field field--inline" for="surface-dark-check">
+            <input id="surface-dark-check" type="checkbox" checked />
+            <span>Control nativo</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <section id="movimiento" class="ui-section" aria-labelledby="motion-title">
+      <div class="ui-section__head">
+        <p class="eyebrow text-brand-cyan-ink">07 · Movimiento</p>
+        <h2 id="motion-title" class="text-h2 font-display">Halos con propósito</h2>
+      </div>
+
+      <div class="motion-row">
+        <div class="halo-demo animate-halo" aria-hidden="true"></div>
+        <div>
+          <p class="text-body">
+            Solo se animan <code>transform</code> y <code>opacity</code>. Los halos decorativos
+            nunca se colocan detrás de texto sin verificar contraste.
+          </p>
+          <p class="token-note">
+            Con <code>prefers-reduced-motion: reduce</code> las animaciones y transiciones se
+            desactivan, y el scroll vuelve a <code>auto</code>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="accesibilidad" class="ui-section" aria-labelledby="a11y-title">
+      <div class="ui-section__head">
+        <p class="eyebrow text-brand-cyan-ink">08 · Accesibilidad</p>
+        <h2 id="a11y-title" class="text-h2 font-display">Criterios de QA</h2>
+      </div>
+
+      <ul class="a11y-list">
+        <li>Un solo <code>h1</code> por página y jerarquía de encabezados sin saltos.</li>
+        <li>Skip link como primer elemento focusable; foco visible en todos los controles.</li>
+        <li>Objetivos táctiles de 44×44 px mínimo en CTAs y navegación.</li>
+        <li>Texto normal ≥ 4.5:1; texto grande ≥ 3:1; componentes y foco ≥ 3:1.</li>
+        <li>Los acentos brillantes no se usan como texto sobre fondos claros; se usan las variantes <code>*-ink</code>.</li>
+        <li>Sin scroll horizontal a 320 px; reflow correcto al 200% de zoom.</li>
+        <li>Controles nativos con <code>label</code>, ayudas y errores con texto, no solo color.</li>
+        <li><code>prefers-reduced-motion</code>, <code>prefers-contrast: more</code> y <code>forced-colors</code> revisados.</li>
+      </ul>
+    </section>
+  </Container>
+
+  <script is:inline>
+    (() => {
+      const root = document.documentElement;
+      const buttons = Array.from(document.querySelectorAll('[data-theme]'));
+
+      const setTheme = (value) => {
+        root.classList.remove('light', 'dark');
+        if (value === 'light' || value === 'dark') {
+          root.classList.add(value);
+        }
+        buttons.forEach((button) => {
+          button.setAttribute(
+            'aria-pressed',
+            String(button.getAttribute('data-theme') === value),
+          );
+        });
+      };
+
+      buttons.forEach((button) => {
+        button.addEventListener('click', () => {
+          setTheme(button.getAttribute('data-theme') ?? 'system');
+        });
+      });
+
+      setTheme('system');
+    })();
+  </script>
+</BaseLayout>
+
+<style>
+  .ui-hero {
+    max-width: 60rem;
+    padding-block-end: 3rem;
+    border-block-end: 1px solid var(--color-border-subtle);
+  }
+
+  .ui-title {
+    margin-block: 1rem 1.25rem;
+    color: var(--color-text-primary);
+    font-family: var(--font-display);
+    font-size: var(--text-display);
+    font-weight: 500;
+    line-height: var(--text-display--line-height);
+    letter-spacing: var(--text-display--letter-spacing);
+  }
+
+  .ui-title em {
+    font-style: italic;
+    font-weight: 500;
+  }
+
+  .ui-lead {
+    max-width: 48rem;
+    color: var(--color-text-secondary);
+    font-size: var(--text-body-lg);
+    line-height: var(--text-body-lg--line-height);
+  }
+
+  .ui-notice {
+    display: inline-flex;
+    margin-block-start: 1.5rem;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-pill);
+    background-color: var(--color-bg-elevated);
+    color: var(--color-text-secondary);
+    padding: 0.5rem 1rem;
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .ui-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-block-start: 2rem;
+  }
+
+  .theme-switcher {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .theme-switcher button {
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-pill);
+    background-color: var(--color-bg-surface);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .theme-switcher button[aria-pressed='true'] {
+    border-color: transparent;
+    background-color: var(--color-action-primary);
+    color: var(--color-action-primary-text);
+  }
+
+  .ui-back {
+    color: var(--color-brand-cyan-ink);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+
+  .ui-section {
+    padding-block: 4rem;
+    border-block-end: 1px solid var(--color-border-subtle);
+  }
+
+  .ui-section:last-of-type {
+    border-block-end: 0;
+  }
+
+  .ui-section__head {
+    max-width: 60rem;
+    margin-block-end: 2.5rem;
+  }
+
+  .ui-section__lead {
+    margin-block-start: 1rem;
+    max-width: 60ch;
+    color: var(--color-text-secondary);
+    font-size: var(--text-body-lg);
+    line-height: var(--text-body-lg--line-height);
+  }
+
+  .ui-subtitle {
+    margin-block: 2rem 1rem;
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    font-size: var(--text-h3);
+    font-weight: 600;
+    line-height: var(--text-h3--line-height);
+  }
+
+  .swatch-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: 1rem;
+  }
+
+  .swatch-grid--compact {
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  }
+
+  .swatch-card {
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg-surface);
+    padding: 0.75rem;
+  }
+
+  .swatch {
+    height: 4rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border-subtle);
+  }
+
+  .swatch--short {
+    height: 3rem;
+  }
+
+  .swatch__name {
+    margin-block-start: 0.75rem;
+    color: var(--color-text-primary);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .swatch__token {
+    color: var(--color-text-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: var(--text-xs);
+    overflow-wrap: anywhere;
+  }
+
+  .swatch__usage {
+    margin-block-start: 0.25rem;
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+  }
+
+  .text-token-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 1rem;
+  }
+
+  .text-token {
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg-surface);
+    padding: 1rem;
+  }
+
+  .text-token__sample {
+    font-family: var(--font-display);
+    font-size: var(--text-h3);
+    font-weight: 500;
+  }
+
+  .text-token__name {
+    margin-block-start: 0.75rem;
+    color: var(--color-text-primary);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .text-token__token {
+    color: var(--color-text-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: var(--text-xs);
+    overflow-wrap: anywhere;
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+  }
+
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+  }
+
+  .data-table caption {
+    padding-block-end: 0.75rem;
+    color: var(--color-text-muted);
+    text-align: start;
+  }
+
+  .data-table th,
+  .data-table td {
+    border-block-end: 1px solid var(--color-border-subtle);
+    padding: 0.75rem;
+    text-align: start;
+    vertical-align: top;
+  }
+
+  .data-table th {
+    color: var(--color-text-primary);
+    font-weight: 600;
+  }
+
+  .data-table td {
+    color: var(--color-text-secondary);
+  }
+
+  .data-table__ratio {
+    color: var(--color-text-primary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .type-stack {
+    display: grid;
+    gap: 2rem;
+  }
+
+  .type-label {
+    margin-block-end: 0.5rem;
+    color: var(--color-text-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: var(--text-xs);
+  }
+
+  .type-inline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+    align-items: baseline;
+  }
+
+  .token-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    gap: 1.5rem;
+    margin-block-start: 1.5rem;
+  }
+
+  .token-panel {
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-bg-surface);
+    padding: 1.5rem;
+  }
+
+  .token-panel .ui-subtitle {
+    margin-block-start: 0;
+  }
+
+  .spacing-row {
+    display: grid;
+    grid-template-columns: 11rem 1fr;
+    align-items: center;
+    gap: 1rem;
+    margin-block-end: 0.75rem;
+  }
+
+  .spacing-row__label {
+    color: var(--color-text-secondary);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: var(--text-xs);
+  }
+
+  .spacing-row__bar {
+    height: 0.75rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-brand-cyan);
+  }
+
+  .spacing-row__bar--section {
+    background-color: var(--color-brand-lime);
+  }
+
+  .token-note {
+    margin-block-start: 1rem;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .shape-grid,
+  .shadow-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+
+  .shape-item,
+  .shadow-item {
+    display: grid;
+    justify-items: center;
+    gap: 0.5rem;
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
+
+  .shape-box {
+    width: 5rem;
+    height: 3.5rem;
+    border: 1px solid var(--color-border-strong);
+    background-color: var(--color-bg-elevated);
+  }
+
+  .shadow-box {
+    width: 7rem;
+    height: 4rem;
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg-surface);
+  }
+
+  .container-stack {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .container-row {
+    display: grid;
+    gap: 0.375rem;
+  }
+
+  .container-row__label {
+    color: var(--color-text-secondary);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: var(--text-xs);
+  }
+
+  .container-row__bar {
+    height: 0.75rem;
+    width: 100%;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-brand-cyan);
+    opacity: 0.7;
+  }
+
+  .component-block {
+    padding-block: 1.5rem;
+    border-block-end: 1px solid var(--color-border-subtle);
+  }
+
+  .component-block:last-child {
+    border-block-end: 0;
+  }
+
+  .component-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    gap: 1.5rem;
+  }
+
+  .inline-link {
+    color: var(--color-brand-cyan-ink);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    gap: 1.25rem;
+    margin-block-start: 1.5rem;
+  }
+
+  .field {
+    display: grid;
+    gap: 0.375rem;
+  }
+
+  .field label {
+    color: var(--color-text-primary);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .field input:not([type='checkbox']):not([type='radio']),
+  .field select,
+  .field textarea {
+    width: 100%;
+    min-height: 44px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-bg-surface);
+    color: var(--color-text-primary);
+    padding: 0.625rem 0.875rem;
+    font: inherit;
+  }
+
+  .field input::placeholder,
+  .field textarea::placeholder {
+    color: var(--color-text-muted);
+  }
+
+  .field input[type='checkbox'],
+  .field input[type='radio'] {
+    width: 1.25rem;
+    height: 1.25rem;
+    accent-color: var(--color-action-primary);
+  }
+
+  .field--inline {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+  }
+
+  .field--inline label {
+    font-weight: 400;
+  }
+
+  .field__help {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
+
+  .field__error {
+    color: var(--color-brand-magenta-ink);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+
+  .logo-grid,
+  .surface-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    gap: 1.5rem;
+  }
+
+  .logo-panel,
+  .surface-panel {
+    display: grid;
+    align-content: start;
+    gap: 1rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+  }
+
+  .motion-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2.5rem;
+  }
+
+  .halo-demo {
+    width: 12rem;
+    height: 12rem;
+    flex: 0 0 auto;
+    border-radius: var(--radius-pill);
+    background: radial-gradient(
+      circle,
+      color-mix(in oklab, var(--vc-cyan) 45%, transparent),
+      transparent 68%
+    );
+  }
+
+  .a11y-list {
+    display: grid;
+    gap: 0.75rem;
+    max-width: 60rem;
+    margin: 0;
+    padding-inline-start: 1.25rem;
+    color: var(--color-text-secondary);
+    font-size: var(--text-body);
+  }
+
+  @media (max-width: 47.999rem) {
+    .spacing-row {
+      grid-template-columns: 1fr;
+      gap: 0.25rem;
+    }
+
+    .ui-section {
+      padding-block: 3rem;
+    }
+  }
+</style>
