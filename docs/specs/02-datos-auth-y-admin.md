@@ -2012,6 +2012,18 @@ export function createSupabaseServerClient(cookies: AstroCookies) {
 - `src/lib/database.types.ts` se genera con `supabase gen types typescript --local` y **no se edita a mano**.
 - El cliente se crea una vez por petición y se guarda en `Astro.locals.supabase`.
 
+> **Sincronizado con `src/lib/supabase.ts` (Subfase 1B.1):** el código real se
+> aparta del bloque anterior en tres puntos, todos aprobados en 1B.1:
+> 1. La firma es `createSupabaseServerClient(context)` —no `(cookies)`— porque
+>    `AstroCookies` no expone `getAll()` en Astro 7: los pares se leen de la
+>    cabecera `Cookie` de `context.request` con `decodeURIComponent`.
+> 2. `setAll` recibe un segundo argumento `headers` con las cabeceras
+>    anti-caché de Supabase; como `APIContext` tampoco expone `response`, se
+>    acumulan en un `WeakMap<Request, Headers>` y se aplican con
+>    `applySupabaseCacheHeaders(context, response)` (ver §10.4).
+> 3. `NODE_ENV` defaulta a `import.meta.env.PROD ? 'production' : 'development'`
+>    para que la cookie `Secure` sea correcta también en build.
+
 ### 10.3 `astro.config.ts`
 
 ```ts
@@ -2050,7 +2062,10 @@ export default defineConfig({
 ```ts
 // src/middleware.ts
 import { defineMiddleware } from 'astro:middleware';
-import { createSupabaseServerClient } from './lib/supabase';
+import {
+  applySupabaseCacheHeaders,
+  createSupabaseServerClient,
+} from './lib/supabase';
 
 const PRIVATE_PREFIXES = ['/admin', '/api/admin', '/api/auth', '/auth/'];
 const SECURITY_HEADERS = {
@@ -2070,7 +2085,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return next(); // La landing no paga ningún coste.
   }
 
-  const supabase = createSupabaseServerClient(context.cookies);
+  // Astro 7: `APIContext` no expone `response`, así que el cliente recibe el
+  // contexto completo y acumula sus cabeceras anti-caché internamente.
+  const supabase = createSupabaseServerClient(context);
   context.locals.supabase = supabase;
 
   const {
@@ -2085,28 +2102,45 @@ export const onRequest = defineMiddleware(async (context, next) => {
     context.locals.profile = data ?? null;
   }
 
+  // Toda respuesta privada lleva las cabeceras de Supabase y las de seguridad.
+  // Se aplica en cada salida: `getUser()` puede haber refrescado tokens y
+  // escrito cookies antes de un `redirect` o un 403.
+  const protect = (response: Response): Response => {
+    applySupabaseCacheHeaders(context, response);
+    for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+      response.headers.set(key, value);
+    }
+    return response;
+  };
+
   if (context.url.pathname.startsWith('/admin')) {
     if (!user) {
       const nextPath = encodeURIComponent(context.url.pathname + context.url.search);
-      return context.redirect(`/acceso?next=${nextPath}`);
+      return protect(context.redirect(`/acceso?next=${nextPath}`));
     }
 
     const profile = context.locals.profile;
     if (!profile || profile.role !== 'admin' || profile.account_status !== 'active') {
-      return new Response('Acceso denegado', {
-        status: 403,
-        headers: { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' },
-      });
+      return protect(
+        new Response('Acceso denegado', {
+          status: 403,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        }),
+      );
     }
   }
 
-  const response = await next();
-  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
-    response.headers.set(key, value);
-  }
-  return response;
+  return protect(await next());
 });
 ```
+
+> **Sincronizado con `src/lib/supabase.ts` (Subfase 1B.1):** la firma real es
+> `createSupabaseServerClient(context)` —no `(cookies: AstroCookies)`— porque
+> en Astro 7 `Astro.cookies` no tiene `getAll()` (la cabecera `Cookie` se lee
+> desde `context.request`) y `APIContext` ya no expone `response`. Por eso
+> `setAll` acumula las cabeceras anti-caché que entrega `@supabase/ssr` y el
+> helper `applySupabaseCacheHeaders(context, response)` las traslada a la
+> respuesta en cada salida del middleware.
 
 ```ts
 // src/env.d.ts
