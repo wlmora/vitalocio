@@ -25,6 +25,11 @@
   --vc-lime-ink: #4d7c0f;
   --vc-amber-ink: #b45309;
   --vc-magenta-ink: #a21caf;
+  /* Rojo de acción y feedback (spec 02 §11.4) */
+  --vc-red-700: #b91c1c;
+  --vc-red-600: #dc2626;
+  --vc-red-400: #f87171;
+  --vc-red-950: #450a0a;
 }
 
 @supports (color: oklch(0% 0 0)) {
@@ -49,6 +54,10 @@
     --vc-lime-ink: oklch(53.22% 0.1405 131.59);
     --vc-amber-ink: oklch(55.53% 0.1455 49);
     --vc-magenta-ink: oklch(51.8% 0.2258 323.95);
+    --vc-red-700: oklch(50.54% 0.1905 27.52);
+    --vc-red-600: oklch(57.71% 0.2152 27.33);
+    --vc-red-400: oklch(71.06% 0.1661 22.22);
+    --vc-red-950: oklch(25.75% 0.0886 26.04);
   }
 }
 
@@ -94,6 +103,21 @@
   --color-action-primary-text: var(--vc-navy-950);
   --color-focus-ring: var(--vc-navy-950);
   --color-overlay: color-mix(in oklab, var(--vc-navy-950) 65%, transparent);
+
+  /* Feedback y superficies interactivas (spec 02 §11.4).
+     Fallback claro: `:root` los sustituye por light-dark() si hay soporte. */
+  --color-feedback-danger-ink: var(--vc-red-700);
+  --color-feedback-danger-surface: color-mix(in oklab, var(--vc-red-600) 10%, var(--vc-ivory-50));
+  --color-feedback-danger-border: color-mix(in oklab, var(--vc-red-600) 35%, var(--vc-ivory-50));
+  --color-feedback-success-ink: var(--vc-lime-ink);
+  --color-feedback-warning-ink: var(--vc-amber-ink);
+  --color-feedback-info-ink: var(--vc-cyan-ink);
+  --color-action-danger: var(--vc-red-700);
+  --color-action-danger-hover: var(--vc-red-950);
+  --color-action-danger-text: var(--vc-white);
+  --color-bg-hover: color-mix(in oklab, var(--color-text-primary) 6%, transparent);
+  --color-bg-selected: color-mix(in oklab, var(--vc-cyan) 14%, transparent);
+  --color-border-danger: color-mix(in oklab, var(--vc-red-600) 35%, var(--vc-ivory-50));
 
   --text-display: clamp(2.75rem, 1.85rem + 4.4vw, 5.5rem);
   --text-display--line-height: 1.02;
@@ -182,6 +206,26 @@ html.dark {
     --color-brand-amber-ink: light-dark(var(--vc-amber-ink), var(--vc-amber));
     --color-brand-magenta-ink: light-dark(var(--vc-magenta-ink), var(--vc-magenta));
     --color-focus-ring: light-dark(var(--vc-navy-950), var(--vc-cyan));
+
+    /* Feedback y superficies interactivas (spec 02 §11.4). */
+    --color-feedback-danger-ink: light-dark(var(--vc-red-700), var(--vc-red-400));
+    --color-feedback-danger-surface: light-dark(
+      color-mix(in oklab, var(--vc-red-600) 10%, var(--vc-ivory-50)),
+      color-mix(in oklab, var(--vc-red-400) 16%, var(--vc-navy-950))
+    );
+    --color-feedback-danger-border: light-dark(
+      color-mix(in oklab, var(--vc-red-600) 35%, var(--vc-ivory-50)),
+      color-mix(in oklab, var(--vc-red-400) 40%, var(--vc-navy-950))
+    );
+    --color-feedback-success-ink: light-dark(var(--vc-lime-ink), var(--vc-lime));
+    --color-feedback-warning-ink: light-dark(var(--vc-amber-ink), var(--vc-amber));
+    --color-feedback-info-ink: light-dark(var(--vc-cyan-ink), var(--vc-cyan));
+    --color-action-danger: var(--vc-red-700);
+    --color-action-danger-hover: var(--vc-red-950);
+    --color-action-danger-text: var(--vc-white);
+    --color-bg-hover: color-mix(in oklab, var(--color-text-primary) 6%, transparent);
+    --color-bg-selected: color-mix(in oklab, var(--vc-cyan) 14%, transparent);
+    --color-border-danger: var(--color-feedback-danger-border);
   }
 }
 
@@ -219,6 +263,18 @@ html.dark {
     --color-brand-amber-ink: var(--vc-amber-ink);
     --color-brand-magenta-ink: var(--vc-magenta-ink);
     --color-focus-ring: var(--vc-navy-950);
+    --color-feedback-danger-ink: var(--vc-red-700);
+    --color-feedback-danger-surface: color-mix(in oklab, var(--vc-red-600) 10%, var(--vc-ivory-50));
+    --color-feedback-danger-border: color-mix(in oklab, var(--vc-red-600) 35%, var(--vc-ivory-50));
+    --color-feedback-success-ink: var(--vc-lime-ink);
+    --color-feedback-warning-ink: var(--vc-amber-ink);
+    --color-feedback-info-ink: var(--vc-cyan-ink);
+    --color-action-danger: var(--vc-red-700);
+    --color-action-danger-hover: var(--vc-red-950);
+    --color-action-danger-text: var(--vc-white);
+    --color-bg-hover: color-mix(in oklab, var(--color-text-primary) 6%, transparent);
+    --color-bg-selected: color-mix(in oklab, var(--vc-cyan) 14%, transparent);
+    --color-border-danger: color-mix(in oklab, var(--vc-red-600) 35%, var(--vc-ivory-50));
     --brand-logo-light-display: block;
     --brand-logo-dark-display: none;
     background-color: var(--color-bg-primary);
@@ -243,6 +299,18 @@ html.dark {
     --color-brand-amber-ink: var(--vc-amber);
     --color-brand-magenta-ink: var(--vc-magenta);
     --color-focus-ring: var(--vc-cyan);
+    --color-feedback-danger-ink: var(--vc-red-400);
+    --color-feedback-danger-surface: color-mix(in oklab, var(--vc-red-400) 16%, var(--vc-navy-950));
+    --color-feedback-danger-border: color-mix(in oklab, var(--vc-red-400) 40%, var(--vc-navy-950));
+    --color-feedback-success-ink: var(--vc-lime);
+    --color-feedback-warning-ink: var(--vc-amber);
+    --color-feedback-info-ink: var(--vc-cyan);
+    --color-action-danger: var(--vc-red-700);
+    --color-action-danger-hover: var(--vc-red-950);
+    --color-action-danger-text: var(--vc-white);
+    --color-bg-hover: color-mix(in oklab, var(--color-text-primary) 6%, transparent);
+    --color-bg-selected: color-mix(in oklab, var(--vc-cyan) 14%, transparent);
+    --color-border-danger: color-mix(in oklab, var(--vc-red-400) 40%, var(--vc-navy-950));
     --brand-logo-light-display: none;
     --brand-logo-dark-display: block;
     background-color: var(--color-bg-primary);
@@ -386,5 +454,7 @@ html.dark {
   :root {
     --color-border-subtle: color-mix(in oklab, var(--color-text-primary) 35%, transparent);
     --color-border-strong: color-mix(in oklab, var(--color-text-primary) 55%, transparent);
+    /* El borde de alerta pasa a ser borde de control: 3:1 garantizado (spec 02 §11.4). */
+    --color-border-danger: var(--color-action-danger);
   }
 }

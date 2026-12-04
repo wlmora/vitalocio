@@ -1,0 +1,621 @@
+---
+import {
+  CalendarClock,
+  CalendarDays,
+  ClipboardList,
+  Megaphone,
+  UserPlus,
+} from '@lucide/astro';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { bogotaDate, formatBogotaDateOnly, formatBogotaDateTime } from '../../lib/datetime';
+
+/**
+ * Dashboard de `/admin` (spec 02 §11.1): SSR puro, sin islas.
+ *
+ * Seis consultas en paralelo; cada tarjeta degrada por separado (estado de
+ * error con reintento) para que un fallo parcial no deje la página en blanco.
+ * Los estados vacíos explican qué pasó y qué hacer, nunca una tabla vacía.
+ */
+
+export const prerender = false;
+
+const supabase = Astro.locals.supabase;
+
+const now = new Date();
+const nowIso = now.toISOString();
+const in30Days = bogotaDate(new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000));
+
+const [
+  upcomingResult,
+  attendanceCountResult,
+  unclaimedCountResult,
+  activePlansCountResult,
+  expiringPlansResult,
+  activeCampaignsCountResult,
+] = await Promise.all([
+  // Próximas reservas: fecha efectiva coalesce(sesión, actividad, reserva).
+  supabase
+    .from('v_booking_detail')
+    .select(
+      'id, beneficiary_name, service_title, activity_title, space_name, starts_at, status',
+    )
+    .in('status', ['confirmed', 'pending'])
+    .gte('starts_at', nowIso)
+    .order('starts_at', { ascending: true })
+    .limit(5),
+
+  // Asistencias pendientes: reservas confirmadas ya iniciadas sin marcar.
+  supabase
+    .from('bookings')
+    .select('id', { count: 'exact', head: true })
+    .eq('attendance', 'pending')
+    .eq('status', 'confirmed')
+    .lt('starts_at', nowIso),
+
+  supabase
+    .from('profiles')
+    .select('id', { count: 'exact', head: true })
+    .eq('account_status', 'unclaimed'),
+
+  supabase
+    .from('user_plans')
+    .select('id', { count: 'exact', head: true })
+    .eq('status', 'active'),
+
+  supabase
+    .from('v_user_plan_usage')
+    .select('holder_name, plan_name, expires_on, sessions_remaining')
+    .eq('effective_status', 'active')
+    .lte('expires_on', in30Days)
+    .order('expires_on', { ascending: true })
+    .limit(5),
+
+  supabase
+    .from('corporate_campaigns')
+    .select('id', { count: 'exact', head: true })
+    .eq('status', 'active'),
+]);
+
+const upcoming = upcomingResult.error ? null : (upcomingResult.data ?? []);
+const pendingAttendance = attendanceCountResult.error
+  ? null
+  : (attendanceCountResult.count ?? 0);
+const unclaimedProfiles = unclaimedCountResult.error
+  ? null
+  : (unclaimedCountResult.count ?? 0);
+const activePlans = activePlansCountResult.error
+  ? null
+  : (activePlansCountResult.count ?? 0);
+const expiringPlans = expiringPlansResult.error ? null : (expiringPlansResult.data ?? []);
+const activeCampaigns = activeCampaignsCountResult.error
+  ? null
+  : (activeCampaignsCountResult.count ?? 0);
+
+const todayLabel = new Intl.DateTimeFormat('es-CO', {
+  timeZone: 'America/Bogota',
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+}).format(now);
+
+const bookingStatusLabels: Record<string, string> = {
+  pending: 'Pendiente',
+  confirmed: 'Confirmada',
+};
+
+interface UpcomingRow {
+  beneficiary_name: string | null;
+  service_title: string | null;
+  activity_title: string | null;
+  space_name: string | null;
+  starts_at: string | null;
+  status: string | null;
+}
+
+function bookingSubject(row: UpcomingRow): string {
+  return row.service_title ?? row.activity_title ?? row.space_name ?? 'Reserva';
+}
+
+function labelOr(raw: string | null, labels: Record<string, string>, fallback: string): string {
+  if (raw === null) return fallback;
+  return labels[raw] ?? raw;
+}
+---
+
+<AdminLayout title="Panel">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow text-brand-cyan-ink">Panel de administración</p>
+      <h1 class="page-head__title">Resumen</h1>
+    </div>
+    <p class="page-head__date">{todayLabel}</p>
+  </header>
+
+  <div class="cards">
+    <!-- Próximas reservas -->
+    <section class="card card--wide" aria-labelledby="card-upcoming">
+      <h2 id="card-upcoming" class="card__title">
+        <CalendarDays size={18} aria-hidden="true" />
+        Próximas reservas
+      </h2>
+
+      {
+        upcoming === null ? (
+          <div class="card__error" role="alert">
+            <p>No pudimos cargar las próximas reservas.</p>
+            <a class="card__retry" href="/admin">
+              Reintentar
+            </a>
+          </div>
+        ) : upcoming.length === 0 ? (
+          <div class="card__empty">
+            <p class="card__empty-title">Sin reservas próximas</p>
+            <p class="card__note">
+              Cuando se confirmen actividades o sesiones, aparecerán aquí.
+            </p>
+          </div>
+        ) : (
+          <ul class="booking-list">
+            {upcoming.map((row) => (
+              <li class="booking">
+                <div class="booking__main">
+                  <span class="booking__subject">{bookingSubject(row)}</span>
+                  <span class="booking__beneficiary">{row.beneficiary_name ?? 'Sin beneficiario'}</span>
+                </div>
+                <div class="booking__meta">
+                  <time class="booking__time" datetime={row.starts_at ?? undefined}>
+                    {row.starts_at ? formatBogotaDateTime(row.starts_at) : '—'}
+                  </time>
+                  <span class="booking__status" data-status={row.status ?? 'pending'}>
+                    {labelOr(row.status, bookingStatusLabels, 'Sin estado')}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+    </section>
+
+    <!-- Asistencias pendientes -->
+    <section class="card" aria-labelledby="card-attendance">
+      <h2 id="card-attendance" class="card__title">
+        <ClipboardList size={18} aria-hidden="true" />
+        Asistencias pendientes
+      </h2>
+      {
+        pendingAttendance === null ? (
+          <div class="card__error" role="alert">
+            <p>No pudimos cargar este dato.</p>
+            <a class="card__retry" href="/admin">
+              Reintentar
+            </a>
+          </div>
+        ) : (
+          <>
+            <p class="stat">{pendingAttendance}</p>
+            <p class="card__note">
+              {pendingAttendance === 0
+                ? 'Todo revisado: no hay reservas iniciadas sin marcar asistencia.'
+                : 'Reservas confirmadas ya iniciadas cuya asistencia sigue pendiente.'}
+            </p>
+            <a class="card__link" href="/admin/agenda">
+              Ver agenda
+            </a>
+          </>
+        )
+      }
+    </section>
+
+    <!-- Perfiles sin reclamar -->
+    <section class="card" aria-labelledby="card-unclaimed">
+      <h2 id="card-unclaimed" class="card__title">
+        <UserPlus size={18} aria-hidden="true" />
+        Perfiles sin reclamar
+      </h2>
+      {
+        unclaimedProfiles === null ? (
+          <div class="card__error" role="alert">
+            <p>No pudimos cargar este dato.</p>
+            <a class="card__retry" href="/admin">
+              Reintentar
+            </a>
+          </div>
+        ) : (
+          <>
+            <p class="stat">{unclaimedProfiles}</p>
+            <p class="card__note">
+              {unclaimedProfiles === 0
+                ? 'Todos los perfiles tienen acceso activo.'
+                : 'Beneficiarios inscritos por un acudiente que aún no activan su cuenta.'}
+            </p>
+            <a class="card__link" href="/admin/usuarios">
+              Ver usuarios
+            </a>
+          </>
+        )
+      }
+    </section>
+
+    <!-- Planes activos y por vencer -->
+    <section class="card" aria-labelledby="card-plans">
+      <h2 id="card-plans" class="card__title">
+        <CalendarClock size={18} aria-hidden="true" />
+        Planes activos y por vencer
+      </h2>
+      {
+        activePlans === null || expiringPlans === null ? (
+          <div class="card__error" role="alert">
+            <p>No pudimos cargar los planes.</p>
+            <a class="card__retry" href="/admin">
+              Reintentar
+            </a>
+          </div>
+        ) : (
+          <>
+            <p class="stat">{activePlans}</p>
+            <p class="card__note">
+              {activePlans === 0
+                ? 'No hay planes asignados activos.'
+                : 'Asignaciones de planes vigentes.'}
+            </p>
+
+            <p class="card__subhead">Por vencer (30 días)</p>
+            {expiringPlans.length === 0 ? (
+              <p class="card__note">Ningún plan vence en los próximos 30 días.</p>
+            ) : (
+              <ul class="plan-list">
+                {expiringPlans.map((plan) => (
+                  <li class="plan">
+                    <span class="plan__main">
+                      <span class="plan__holder">{plan.holder_name ?? 'Sin titular'}</span>
+                      <span class="plan__name">{plan.plan_name ?? 'Plan'}</span>
+                    </span>
+                    <span class="plan__meta">
+                      <span class="plan__sessions">{plan.sessions_remaining ?? 0} sesiones</span>
+                      <time class="plan__expiry" datetime={plan.expires_on ?? undefined}>
+                        {plan.expires_on ? formatBogotaDateOnly(plan.expires_on) : '—'}
+                      </time>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <a class="card__link" href="/admin/planes">
+              Ver planes
+            </a>
+          </>
+        )
+      }
+    </section>
+
+    <!-- Campañas activas -->
+    <section class="card" aria-labelledby="card-campaigns">
+      <h2 id="card-campaigns" class="card__title">
+        <Megaphone size={18} aria-hidden="true" />
+        Campañas activas
+      </h2>
+      {
+        activeCampaigns === null ? (
+          <div class="card__error" role="alert">
+            <p>No pudimos cargar este dato.</p>
+            <a class="card__retry" href="/admin">
+              Reintentar
+            </a>
+          </div>
+        ) : (
+          <>
+            <p class="stat">{activeCampaigns}</p>
+            <p class="card__note">
+              {activeCampaigns === 0
+                ? 'No hay campañas empresariales vigentes.'
+                : 'Campañas corporativas en curso con actividades extramurales.'}
+            </p>
+            <a class="card__link" href="/admin/campanas">
+              Ver campañas
+            </a>
+          </>
+        )
+      }
+    </section>
+  </div>
+</AdminLayout>
+
+<style>
+  .page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    margin-block-end: clamp(1.25rem, 3vw, 2rem);
+  }
+
+  .page-head__title {
+    margin: 0.25rem 0 0;
+    font-family: var(--font-display);
+    font-size: var(--text-h3);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .page-head__date {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .cards {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  }
+
+  .card {
+    display: grid;
+    align-content: start;
+    gap: 0.625rem;
+    min-width: 0;
+    padding: 1.125rem 1.25rem 1.25rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-surface);
+  }
+
+  .card--wide {
+    grid-column: 1 / -1;
+  }
+
+  .card__title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .card__title svg {
+    color: var(--color-brand-cyan-ink);
+  }
+
+  .stat {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(2rem, 1.4rem + 2vw, 2.75rem);
+    font-weight: 600;
+    line-height: 1.1;
+    color: var(--color-text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .card__subhead {
+    margin: 0.5rem 0 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .card__note {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .card__link {
+    justify-self: start;
+    margin-block-start: 0.25rem;
+    color: var(--color-brand-cyan-ink);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .card__link:hover {
+    text-decoration: underline;
+  }
+
+  .card__link::after {
+    content: ' →';
+  }
+
+  .card__empty {
+    display: grid;
+    gap: 0.25rem;
+    padding-block: 0.5rem;
+  }
+
+  .card__empty-title {
+    margin: 0;
+    color: var(--color-text-primary);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .card__error {
+    display: grid;
+    gap: 0.5rem;
+    justify-items: start;
+    padding-block: 0.5rem;
+    color: var(--color-feedback-danger-ink);
+    font-size: var(--text-sm);
+  }
+
+  .card__error p {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .card__error p::before {
+    content: '!';
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 1px solid var(--color-border-danger);
+    border-radius: var(--radius-pill);
+    background: var(--color-feedback-danger-surface);
+    font-size: var(--text-xs);
+    font-weight: 700;
+  }
+
+  .card__retry {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-pill);
+    background: var(--color-bg-surface);
+    color: var(--color-text-primary);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .card__retry:hover {
+    background: var(--color-bg-hover);
+  }
+
+  /* Próximas reservas */
+
+  .booking-list {
+    display: grid;
+    margin: 0.25rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .booking {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--color-border-subtle);
+  }
+
+  .booking:first-child {
+    border-top: 0;
+    padding-block-start: 0.25rem;
+  }
+
+  .booking__main {
+    display: grid;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+
+  .booking__subject {
+    color: var(--color-text-primary);
+    font-weight: 600;
+  }
+
+  .booking__beneficiary {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
+
+  .booking__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .booking__time {
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+  }
+
+  .booking__status {
+    padding: 0.0625rem 0.625rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-pill);
+    background: var(--color-bg-elevated);
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+
+  .booking__status[data-status='pending'] {
+    border-color: color-mix(in oklab, var(--color-feedback-warning-ink) 40%, transparent);
+    background: color-mix(in oklab, var(--color-feedback-warning-ink) 10%, transparent);
+    color: var(--color-feedback-warning-ink);
+  }
+
+  .booking__status[data-status='confirmed'] {
+    border-color: color-mix(in oklab, var(--color-feedback-success-ink) 40%, transparent);
+    background: color-mix(in oklab, var(--color-feedback-success-ink) 10%, transparent);
+    color: var(--color-feedback-success-ink);
+  }
+
+  /* Planes por vencer */
+
+  .plan-list {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .plan {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.125rem 0.75rem;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-elevated);
+  }
+
+  .plan__main {
+    display: grid;
+    gap: 0.0625rem;
+    min-width: 0;
+  }
+
+  .plan__holder {
+    color: var(--color-text-primary);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .plan__name {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
+
+  .plan__meta {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+  }
+
+  .plan__sessions {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .plan__expiry {
+    color: var(--color-feedback-warning-ink);
+    font-weight: 600;
+  }
+</style>

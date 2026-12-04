@@ -1,5 +1,6 @@
 import type { APIContext, APIRoute } from 'astro';
 import { ZodError } from 'zod';
+import type { ApiError, ApiErrorCode, ApiSuccess } from './api-contract';
 import { env } from './env';
 
 /**
@@ -11,32 +12,12 @@ import { env } from './env';
  * - `apiRoute` centraliza el mapeo de errores: `ZodError` → 400 con los
  *   mensajes en español de cada campo; cualquier fallo no previsto → 500
  *   genérico (los detalles solo van al log del servidor).
+ *
+ * Los tipos de la envolvente viven en `api-contract.ts` (neutral, sin
+ * dependencias de servidor) para que las islas Vue no importen este archivo.
  */
 
-export type ApiSuccess<T> = { ok: true; data: T };
-
-export type ApiErrorCode =
-  | 'validation_error'
-  | 'unauthorized'
-  | 'forbidden'
-  | 'not_found'
-  | 'conflict'
-  | 'capacity_exceeded'
-  | 'space_time_conflict'
-  | 'plan_exhausted'
-  | 'plan_max_members_exceeded'
-  | 'invalid_transition'
-  | 'rate_limited'
-  | 'internal_error';
-
-export type ApiError = {
-  ok: false;
-  error: {
-    code: ApiErrorCode;
-    message: string;
-    fields?: Record<string, string[]>;
-  };
-};
+export type { ApiError, ApiErrorCode, ApiSuccess };
 
 const STATUS_BY_CODE: Record<ApiErrorCode, number> = {
   validation_error: 400,
