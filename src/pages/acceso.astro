@@ -1,0 +1,399 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Button from '../components/ui/Button.astro';
+
+export const prerender = false;
+
+const { user, profile } = Astro.locals;
+
+// Admin activo → nunca ve el formulario (spec 02 §10.5).
+const isAdminActive = profile?.role === 'admin' && profile.account_status === 'active';
+if (user && isAdminActive) {
+  return Astro.redirect('/admin');
+}
+
+// Sesión sin rol admin → estado "sin acceso" + salir.
+const noAccess = Boolean(user);
+
+const errorParam = Astro.url.searchParams.get('error');
+const initialError =
+  errorParam === 'oauth'
+    ? 'No pudimos iniciar sesión con el proveedor. Inténtalo de nuevo.'
+    : errorParam === 'callback'
+      ? 'No pudimos completar el inicio de sesión. Inténtalo de nuevo.'
+      : null;
+---
+
+<BaseLayout title="Acceso" noindex>
+  <div class="acceso">
+    <section class="acceso__card" aria-labelledby="acceso-title">
+      {
+        noAccess ? (
+          <div class="acceso__stack">
+            <p class="eyebrow text-brand-cyan-ink">Sesión iniciada</p>
+            <h1 id="acceso-title" class="text-h3 font-display">Sin acceso al panel</h1>
+            <p class="text-body text-text-secondary">
+              Tu cuenta no tiene permisos de administrador. Si crees que es un error,
+              escríbenos y lo revisamos.
+            </p>
+            <Button type="button" variant="secondary" size="lg" class="js-signout w-full">
+              Cerrar sesión
+            </Button>
+          </div>
+        ) : (
+          <div class="acceso__stack">
+            <p class="eyebrow text-brand-cyan-ink">Panel de administración</p>
+            <h1 id="acceso-title" class="text-h3 font-display">Acceso</h1>
+            <p class="text-body text-text-secondary">
+              Escribe tu correo y te enviaremos un código de 6 dígitos para entrar.
+            </p>
+
+            <form id="otp-form" class="acceso__form" method="post">
+              <div class="field">
+                <label for="email">Correo</label>
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  autocomplete="email"
+                  inputmode="email"
+                  placeholder="nombre@ejemplo.com"
+                  required
+                />
+              </div>
+
+              <div class="field" id="token-wrap" hidden>
+                <label for="token">Código de verificación</label>
+                <input
+                  id="token"
+                  name="token"
+                  type="text"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  maxlength="6"
+                  pattern="[0-9]{6}"
+                  placeholder="••••••"
+                  class="acceso__token"
+                />
+              </div>
+
+              <Button type="submit" variant="primary" size="lg" class="w-full">
+                <span id="submit-label">Enviar código</span>
+              </Button>
+
+              <button type="button" id="resend" class="acceso__resend" hidden>
+                Reenviar código
+              </button>
+            </form>
+
+            <p
+              id="status"
+              class="acceso__status"
+              role="status"
+              aria-live="polite"
+              data-tone={initialError ? 'error' : undefined}
+            >
+              {initialError}
+            </p>
+
+            <div class="acceso__divider" aria-hidden="true">
+              <span>o continúa con</span>
+            </div>
+
+            <div class="acceso__oauth">
+              <Button href="/api/auth/oauth/google" variant="secondary" size="lg" class="w-full">
+                Continuar con Google
+              </Button>
+              <Button href="/api/auth/oauth/azure" variant="secondary" size="lg" class="w-full">
+                Continuar con Microsoft
+              </Button>
+            </div>
+          </div>
+        )
+      }
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .acceso {
+    display: grid;
+    place-items: center;
+    padding: var(--spacing-section) var(--spacing-gutter);
+  }
+
+  .acceso__card {
+    width: min(100%, 30rem);
+    padding: clamp(1.5rem, 5vw, 2.75rem);
+    background: var(--color-bg-surface);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-soft);
+  }
+
+  .acceso__stack {
+    display: grid;
+    gap: 1.25rem;
+  }
+
+  .acceso__form {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .field {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  /* `hidden` debe ganar al `display: grid` de `.field`. */
+  .field[hidden] {
+    display: none;
+  }
+
+  .field label {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  .field input {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.625rem 1rem;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-surface);
+    color: var(--color-text-primary);
+    font: inherit;
+  }
+
+  .field input::placeholder {
+    color: var(--color-text-muted);
+  }
+
+  .acceso__token {
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.4em;
+  }
+
+  .acceso__resend {
+    justify-self: center;
+    min-height: 2.5rem;
+    padding: 0 1rem;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--color-text-secondary);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+    transition: color 160ms var(--ease-organic);
+  }
+
+  .acceso__resend:hover:not(:disabled) {
+    color: var(--color-text-primary);
+  }
+
+  .acceso__resend:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  .acceso__status {
+    min-height: 1.25rem;
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    color: var(--color-text-secondary);
+  }
+
+  .acceso__status:empty {
+    display: none;
+  }
+
+  .acceso__status[data-tone='error'] {
+    color: var(--color-brand-magenta-ink);
+  }
+
+  .acceso__status[data-tone='ok'] {
+    color: var(--color-brand-lime-ink);
+  }
+
+  .acceso__divider {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    text-align: center;
+  }
+
+  .acceso__divider::before,
+  .acceso__divider::after {
+    content: '';
+    height: 1px;
+    background: var(--color-border-subtle);
+  }
+
+  .acceso__oauth {
+    display: grid;
+    gap: 0.75rem;
+  }
+</style>
+
+<script>
+  // Flujo OTP en dos pasos (correo → código). Es el único JS de la página:
+  // la landing sigue siendo Zero-JS (spec 02 §10.5).
+  type Envelope<T> = { ok: true; data: T } | { ok: false };
+
+  type PostResult<T> =
+    | { status: 'ok'; data: T }
+    | { status: 'http'; code: number }
+    | { status: 'network' };
+
+  const form = document.querySelector<HTMLFormElement>('#otp-form');
+  const statusEl = document.getElementById('status');
+  const tokenWrap = document.getElementById('token-wrap');
+  const tokenInput = document.querySelector<HTMLInputElement>('#token');
+  const emailInput = document.querySelector<HTMLInputElement>('#email');
+  const submitLabel = document.getElementById('submit-label');
+  const resendBtn = document.querySelector<HTMLButtonElement>('#resend');
+  const signoutBtn = document.querySelector<HTMLButtonElement>('.js-signout');
+
+  if (form && statusEl && tokenWrap && tokenInput && emailInput && submitLabel && resendBtn) {
+    let step: 'email' | 'token' = 'email';
+    let busy = false;
+    let resendLeft = 0;
+    let timerId = 0;
+
+    const setStatus = (message: string, tone: 'info' | 'error' | 'ok'): void => {
+      statusEl.textContent = message;
+      statusEl.dataset.tone = tone;
+    };
+
+    const post = async <T,>(path: string, payload: unknown): Promise<PostResult<T>> => {
+      let response: Response;
+      try {
+        response = await fetch(path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+      } catch {
+        return { status: 'network' };
+      }
+      if (!response.ok) return { status: 'http', code: response.status };
+      try {
+        const body = (await response.json()) as Envelope<T>;
+        return body.ok ? { status: 'ok', data: body.data } : { status: 'http', code: response.status };
+      } catch {
+        return { status: 'network' };
+      }
+    };
+
+    const serverMessage = (result: PostResult<unknown>, fallback: string): string => {
+      if (result.status === 'network') return 'No pudimos contactar al servidor. Inténtalo de nuevo.';
+      if (result.status === 'http' && result.code >= 500) {
+        return 'No pudimos contactar al servidor. Inténtalo de nuevo.';
+      }
+      return fallback;
+    };
+
+    const startResendCountdown = (): void => {
+      resendLeft = 60;
+      resendBtn.hidden = false;
+      resendBtn.disabled = true;
+      resendBtn.textContent = 'Reenviar código (60 s)';
+      timerId = window.setInterval(() => {
+        resendLeft -= 1;
+        if (resendLeft <= 0) {
+          window.clearInterval(timerId);
+          resendBtn.disabled = false;
+          resendBtn.textContent = 'Reenviar código';
+        } else {
+          resendBtn.textContent = `Reenviar código (${resendLeft} s)`;
+        }
+      }, 1000);
+    };
+
+    /** Pide el código. Devuelve `true` si Supabase lo aceptó (siempre genérico). */
+    const requestOtp = async (): Promise<boolean> => {
+      const result = await post<{ sent: boolean }>('/api/auth/otp', {
+        email: emailInput.value.trim(),
+      });
+      if (result.status !== 'ok') {
+        setStatus(
+          serverMessage(result, 'Revisa el correo e inténtalo de nuevo.'),
+          'error',
+        );
+        return false;
+      }
+
+      step = 'token';
+      tokenWrap.hidden = false;
+      tokenInput.required = true;
+      submitLabel.textContent = 'Verificar código';
+      tokenInput.focus();
+      startResendCountdown();
+      setStatus('Si el correo existe, enviamos un código de 6 dígitos. Revísalo e introdúcelo aquí.', 'info');
+      return true;
+    };
+
+    const verifyOtp = async (token: string): Promise<void> => {
+      const result = await post<{ redirectTo: string }>('/api/auth/verify', {
+        email: emailInput.value.trim(),
+        token,
+      });
+
+      if (result.status === 'ok') {
+        // Solo destinos conocidos del contrato (spec 02 §12.2).
+        window.location.assign(result.data.redirectTo === '/admin' ? '/admin' : '/acceso');
+        return;
+      }
+      if (result.status === 'http' && result.code === 401) {
+        setStatus('El código no es válido o expiró. Puedes pedir uno nuevo.', 'error');
+        tokenInput.select();
+        return;
+      }
+      setStatus(serverMessage(result, 'Revisa el código e inténtalo de nuevo.'), 'error');
+    };
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (busy) return;
+      busy = true;
+      const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+
+      void (async () => {
+        try {
+          if (step === 'email') await requestOtp();
+          else await verifyOtp(tokenInput.value.trim());
+        } finally {
+          busy = false;
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      })();
+    });
+
+    resendBtn.addEventListener('click', () => {
+      if (resendBtn.disabled) return;
+      void (async () => {
+        const sent = await requestOtp();
+        if (!sent) resendBtn.disabled = false;
+      })();
+    });
+
+    signoutBtn?.addEventListener('click', () => {
+      signoutBtn.disabled = true;
+      void (async () => {
+        await post('/api/auth/signout', {});
+        window.location.assign('/acceso');
+      })();
+    });
+  }
+</script>

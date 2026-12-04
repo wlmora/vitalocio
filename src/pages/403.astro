@@ -1,0 +1,83 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+// Estado HTTP real: la página se renderiza bajo demanda (spec 02 §14, 1B.3).
+export const prerender = false;
+
+Astro.response.status = 403;
+---
+
+<BaseLayout title="Acceso denegado" noindex>
+  <div class="denegado">
+    <section class="denegado__card" aria-labelledby="denegado-title">
+      <p class="eyebrow text-brand-magenta-ink">403</p>
+      <h1 id="denegado-title" class="text-h3 font-display">Acceso denegado</h1>
+      <p class="text-body text-text-secondary">
+        Tu cuenta no tiene permiso para ver esta página. Si necesitas acceso,
+        escríbenos y lo revisamos.
+      </p>
+      <div class="denegado__acciones">
+        <a class="denegado__btn denegado__btn--primario" href="/">Volver al inicio</a>
+        <a class="denegado__btn" href="/acceso">Ir a acceso</a>
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .denegado {
+    display: grid;
+    place-items: center;
+    padding: var(--spacing-section) var(--spacing-gutter);
+  }
+
+  .denegado__card {
+    display: grid;
+    gap: 1.25rem;
+    width: min(100%, 34rem);
+    padding: clamp(1.5rem, 5vw, 2.75rem);
+    background: var(--color-bg-surface);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-soft);
+  }
+
+  .denegado__acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .denegado__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0 1.5rem;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-pill);
+    background: var(--color-bg-surface);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: none;
+    transition:
+      background-color 160ms var(--ease-organic),
+      border-color 160ms var(--ease-organic);
+  }
+
+  .denegado__btn:hover {
+    background: var(--color-bg-elevated);
+  }
+
+  .denegado__btn--primario {
+    border-color: transparent;
+    background: var(--color-action-primary);
+    color: var(--color-action-primary-text);
+  }
+
+  .denegado__btn--primario:hover {
+    background: var(--color-action-primary-hover);
+  }
+</style>
