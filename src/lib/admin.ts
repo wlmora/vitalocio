@@ -1,0 +1,322 @@
+import type { APIContext, APIRoute } from 'astro';
+import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
+import type { z } from 'zod';
+import { ApiHttpError, apiRoute, assertSameOrigin } from './api';
+import type {
+  RelationDto,
+  UserListDto,
+  UserProfileDto,
+} from './admin-contract';
+import type { Database } from './database.types';
+import { profileFiltersSchema, uuidSchema } from './schemas';
+
+/**
+ * Utilidades de servidor del módulo de usuarios (spec 02 §12.1, §12.3).
+ *
+ * - `requireAdmin()` revalida el rol en cada endpoint `/api/admin/*`,
+ *   aunque el middleware ya haya pasado (spec §10.4 regla 4).
+ * - `adminRoute()` fija el orden de la spec: `requireAdmin()` →
+ *   `assertSameOrigin()` (solo mutaciones) → parse → operación.
+ * - `mapPostgresError()` traduce los códigos de Postgres al contrato
+ *   (§12.1: `23505 → conflict`, `23514 → validation_error`,
+ *   `23503 → validation_error`, `42501 → forbidden`, `P0001 → invalid_transition`,
+ *   `23P01 → space_time_conflict`) con mensajes en español.
+ * - Mappers fila → DTO camelCase y `listProfiles()`, compartidos entre el
+ *   endpoint `GET` y el SSR de `/admin/usuarios`.
+ */
+
+type ProfileFilters = z.infer<typeof profileFiltersSchema>;
+type ProfileRow = Database['public']['Tables']['profiles']['Row'];
+
+/** Fila tal como la devuelve `PROFILE_SELECT` (todo menos `role`, que la UI no consume). */
+type ProfileDtoRow = Omit<ProfileRow, 'role'>;
+
+/**
+ * Columnas que consume `toProfileDto()` (el select debe traerlas todas).
+ * Ojo: debe ser **un literal**; concatenar con `+` pierde el tipo literal y
+ * el parser de tipos de supabase-js cae a `GenericStringError`.
+ */
+export const PROFILE_SELECT =
+  'id, auth_user_id, first_name, last_name, email, phone, document_type, document_number, birth_date, organization_name, notes, categories, account_status, created_at, updated_at';
+
+/** Vínculo con los dos perfiles embebidos para resolver nombres (literal único). */
+export const RELATION_SELECT =
+  'id, guardian_id, member_id, relationship, can_book, is_payer, created_at, guardian:profiles!guardian_relations_guardian_id_fkey(first_name, last_name), member:profiles!guardian_relations_member_id_fkey(first_name, last_name)';
+
+/* --------------------------- Autorización ---------------------------- */
+
+/**
+ * Revalida sesión y rol de administrador (spec 02 §12.1).
+ *
+ * Nota: el pseudo-código de la spec firma `ApiHttpError(status, code, msg)`;
+ * aquí se adapta al constructor real `ApiHttpError(code, message, fields)`.
+ */
+export async function requireAdmin(context: APIContext): Promise<{
+  user: NonNullable<APIContext['locals']['user']>;
+  profile: { id: string; role: 'admin' | 'user'; account_status: 'active' | 'unclaimed' | 'suspended' };
+}> {
+  const {
+    data: { user },
+  } = await context.locals.supabase.auth.getUser(); // Nunca getSession().
+  if (!user) throw new ApiHttpError('unauthorized', 'Sesión requerida');
+
+  const { data: profile } = await context.locals.supabase
+    .from('profiles')
+    .select('id, role, account_status')
+    .eq('auth_user_id', user.id)
+    .maybeSingle();
+
+  if (!profile || profile.role !== 'admin' || profile.account_status !== 'active') {
+    throw new ApiHttpError('forbidden', 'Acceso reservado al administrador');
+  }
+  return { user, profile };
+}
+
+/**
+ * Envuelve un handler de `/api/admin/*`: `requireAdmin()` siempre;
+ * `assertSameOrigin()` además en mutaciones (spec 02 §12.1).
+ */
+export function adminRoute(
+  handler: (context: APIContext) => Response | Promise<Response>,
+  options: { mutation?: boolean } = {},
+): APIRoute {
+  const mutation = options.mutation ?? false;
+  return apiRoute(async (context) => {
+    await requireAdmin(context);
+    if (mutation) assertSameOrigin(context.request);
+    return handler(context);
+  });
+}
+
+/* ------------------------ Parámetros de ruta -------------------------- */
+
+/** UUID de ruta; inválido o ausente → `404` con mensaje amable. */
+export function requireUuid(raw: string | undefined, message: string): string {
+  const parsed = uuidSchema.safeParse(raw);
+  if (!parsed.success) throw new ApiHttpError('not_found', message);
+  return parsed.data;
+}
+
+/* --------------------------- Mapper Postgres -------------------------- */
+
+interface DomainRule {
+  code: 'validation_error' | 'conflict' | 'invalid_transition' | 'forbidden';
+  message: string;
+  fields?: Record<string, string[]>;
+}
+
+function ruleFor(error: PostgrestError): DomainRule {
+  const message = error.message ?? '';
+
+  switch (error.code) {
+    case '23505': // unique_violation
+      if (message.includes('profiles_email_unique_idx')) {
+        return { code: 'conflict', message: 'Ya existe un perfil con ese correo' };
+      }
+      if (message.includes('profiles_document_unique_idx')) {
+        return { code: 'conflict', message: 'Ya existe un perfil con ese documento' };
+      }
+      if (message.includes('guardian_relations_unique_pair')) {
+        return { code: 'conflict', message: 'Ya existe ese vínculo entre ambos perfiles' };
+      }
+      return { code: 'conflict', message: 'Ya existe un registro con esos datos' };
+
+    case '23514': // check_violation (constraints y `raise exception … errcode 23514`)
+      if (message.includes('profile_categories_duplicated')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { categories: ['No se permiten categorías duplicadas'] },
+        };
+      }
+      if (message.includes('profiles_document_check')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { documentNumber: ['Tipo y número de documento deben ir juntos'] },
+        };
+      }
+      if (message.includes('profiles_role_categories_check')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: {
+            categories: [
+              'Un perfil administrador no admite categorías y un perfil de usuario necesita al menos una',
+            ],
+          },
+        };
+      }
+      if (message.includes('profiles_auth_status_check')) {
+        return {
+          code: 'invalid_transition',
+          message: 'El estado de cuenta no corresponde a la cuenta asociada',
+        };
+      }
+      if (message.includes('guardian_member_category_required')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { memberId: ['El beneficiario debe tener la categoría de beneficiario'] },
+        };
+      }
+      if (message.includes('guardian_member_suspended')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { memberId: ['La cuenta del beneficiario está suspendida'] },
+        };
+      }
+      if (message.includes('guardian_relations_distinct_check')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { memberId: ['Un perfil no puede ser su propio acudiente'] },
+        };
+      }
+      return { code: 'validation_error', message: 'Revisa los datos enviados' };
+
+    case '23503': // foreign_key_violation
+      return {
+        code: 'validation_error',
+        message: 'Revisa los datos enviados',
+        fields: { _: ['El perfil indicado no existe'] },
+      };
+
+    case '42501': // insufficient_privilege
+      return { code: 'forbidden', message: 'Acceso denegado' };
+
+    case '23P01': // exclusion_violation (conflicto de espacio, spec §12.1)
+      return { code: 'invalid_transition', message: 'La operación entra en conflicto con otra reserva' };
+
+    case 'P0001': // raise_exception de funciones de dominio
+      return { code: 'invalid_transition', message: 'La operación no es válida en el estado actual' };
+
+    default:
+      return { code: 'validation_error', message: 'No pudimos completar la operación' };
+  }
+}
+
+/** Convierte un error de Postgres en el error de contrato correspondiente. */
+export function mapPostgresError(error: PostgrestError): ApiHttpError {
+  console.warn('[admin] Postgres', error.code, error.message);
+  const rule = ruleFor(error);
+  return new ApiHttpError(rule.code, rule.message, rule.fields);
+}
+
+/* ------------------------- Mappers fila → DTO ------------------------- */
+
+function nameOf(
+  value:
+    | { first_name: string; last_name: string }
+    | { first_name: string; last_name: string }[]
+    | null
+    | undefined,
+): string {
+  const entry = Array.isArray(value) ? value[0] : value;
+  if (!entry) return '—';
+  return `${entry.first_name} ${entry.last_name}`.trim();
+}
+
+export function toProfileDto(row: ProfileDtoRow): UserProfileDto {
+  return {
+    id: row.id,
+    firstName: row.first_name,
+    lastName: row.last_name,
+    email: row.email,
+    phone: row.phone,
+    documentType: row.document_type,
+    documentNumber: row.document_number,
+    birthDate: row.birth_date,
+    organizationName: row.organization_name,
+    notes: row.notes,
+    categories: row.categories,
+    accountStatus: row.account_status,
+    hasAccount: row.auth_user_id !== null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+interface RelationEmbedRow {
+  id: string;
+  guardian_id: string;
+  member_id: string;
+  relationship: RelationDto['relationship'];
+  can_book: boolean;
+  is_payer: boolean;
+  created_at: string;
+  guardian: { first_name: string; last_name: string } | { first_name: string; last_name: string }[] | null;
+  member: { first_name: string; last_name: string } | { first_name: string; last_name: string }[] | null;
+}
+
+export function toRelationDto(row: RelationEmbedRow): RelationDto {
+  return {
+    id: row.id,
+    guardianId: row.guardian_id,
+    guardianName: nameOf(row.guardian),
+    memberId: row.member_id,
+    memberName: nameOf(row.member),
+    relationship: row.relationship,
+    canBook: row.can_book,
+    isPayer: row.is_payer,
+    createdAt: row.created_at,
+  };
+}
+
+/* ------------------------------ Listado ------------------------------- */
+
+/**
+ * Sanea el término de búsqueda: `,()` rompen la gramática `or=` de
+ * PostgREST y `\` rompe el escape; se eliminan antes de componer el filtro.
+ */
+function sanitizeSearchTerm(raw: string): string {
+  return raw.replace(/[,()\\]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** `GET /api/admin/users`: listado paginado/filtrado (spec 02 §12.3). */
+export async function listProfiles(
+  supabase: SupabaseClient<Database>,
+  filters: ProfileFilters,
+): Promise<UserListDto> {
+  let query = supabase
+    .from('profiles')
+    .select(PROFILE_SELECT, { count: 'exact' });
+
+  const term = sanitizeSearchTerm(filters.q ?? '');
+  if (term.length > 0) {
+    query = query.or(
+      `first_name.ilike.%${term}%,last_name.ilike.%${term}%,email.ilike.%${term}%`,
+    );
+  }
+  if (filters.status) query = query.eq('account_status', filters.status);
+  if (filters.category) query = query.contains('categories', [filters.category]);
+  if (filters.role) query = query.eq('role', filters.role);
+
+  const from = (filters.page - 1) * filters.perPage;
+  const { data, error, count } = await query
+    .order('created_at', { ascending: false })
+    .range(from, from + filters.perPage - 1);
+
+  if (error) throw mapPostgresError(error);
+
+  return {
+    items: (data ?? []).map(toProfileDto),
+    page: filters.page,
+    perPage: filters.perPage,
+    total: count ?? 0,
+  };
+}
+
+/** Parsea el query string de la lista; inválido → defaults (páginas SSR). */
+export function parseProfileFilters(searchParams: URLSearchParams): ProfileFilters {
+  const parsed = profileFiltersSchema.safeParse({
+    q: searchParams.get('q') ?? undefined,
+    status: searchParams.get('status') ?? undefined,
+    category: searchParams.get('category') ?? undefined,
+    role: searchParams.get('role') ?? undefined,
+    page: searchParams.get('page') ?? undefined,
+    perPage: searchParams.get('perPage') ?? undefined,
+  });
+  return parsed.success ? parsed.data : profileFiltersSchema.parse({});
+}

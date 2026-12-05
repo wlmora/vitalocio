@@ -1,0 +1,171 @@
+---
+import RelationsPanel from '../../../components/admin/users/RelationsPanel.vue';
+import UserDetailPanel from '../../../components/admin/users/UserDetailPanel.vue';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import {
+  PROFILE_SELECT,
+  RELATION_SELECT,
+  mapPostgresError,
+  toProfileDto,
+  toRelationDto,
+} from '../../../lib/admin';
+import type {
+  BookingPreviewItem,
+  PlanPreviewItem,
+  UserRelationsDto,
+} from '../../../lib/admin-contract';
+import { uuidSchema } from '../../../lib/schemas';
+
+/**
+ * Ficha de usuario (spec 02 §11.1): SSR de perfil, relaciones en ambas
+ * direcciones (pupilos a cargo y acudientes), vista previa de planes y
+ * reservas; se pasa a las islas `client:load` como props serializables
+ * (fechas ISO 8601, sin `Date`).
+ *
+ * No hay `GET /api/admin/users/[id]`: la ficha se sirve en SSR y las
+ * mutaciones refrescan el estado local de las islas (spec §11.3).
+ */
+
+export const prerender = false;
+
+const rawId = Astro.params.id;
+const parsedId = uuidSchema.safeParse(rawId);
+if (!parsedId.success) {
+  return new Response('Perfil no encontrado', {
+    status: 404,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+  });
+}
+const profileId = parsedId.data;
+const supabase = Astro.locals.supabase;
+
+const notFound = () =>
+  new Response('Perfil no encontrado', {
+    status: 404,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+  });
+
+const { data: row, error: profileError } = await supabase
+  .from('profiles')
+  .select(PROFILE_SELECT)
+  .eq('id', profileId)
+  .maybeSingle();
+if (profileError) throw mapPostgresError(profileError);
+if (!row) return notFound();
+
+const profile = toProfileDto(row);
+const userName = `${profile.firstName} ${profile.lastName}`.trim();
+
+// Relaciones en ambas direcciones del usuario de la ficha.
+const { data: relationRows, error: relationsError } = await supabase
+  .from('guardian_relations')
+  .select(RELATION_SELECT)
+  .or(`guardian_id.eq.${profileId},member_id.eq.${profileId}`)
+  .order('created_at', { ascending: true });
+if (relationsError) throw mapPostgresError(relationsError);
+
+const relations: UserRelationsDto = {
+  asGuardian: (relationRows ?? [])
+    .filter((rel) => rel.guardian_id === profileId)
+    .map(toRelationDto),
+  asMember: (relationRows ?? [])
+    .filter((rel) => rel.member_id === profileId)
+    .map(toRelationDto),
+};
+
+// Vistas previas: degradan a lista vacía sin tumbar la ficha.
+const [holderPlans, memberPlans, bookings] = await Promise.all([
+  supabase
+    .from('v_user_plan_usage')
+    .select('id, plan_name, scope, status, expires_on, sessions_remaining')
+    .eq('holder_profile_id', profileId)
+    .order('expires_on', { ascending: true })
+    .limit(5),
+  supabase
+    .from('user_plan_members')
+    .select(
+      'user_plan_id, user_plans!user_plan_members_user_plan_id_fkey(id, expires_on, status, plan:plans!user_plans_plan_id_fkey(name, scope))',
+    )
+    .eq('member_id', profileId)
+    .limit(5),
+  supabase
+    .from('v_booking_detail')
+    .select('id, starts_at, status, service_title, activity_title, space_name')
+    .eq('beneficiary_id', profileId)
+    .order('starts_at', { ascending: false, nullsFirst: false })
+    .limit(5),
+]);
+
+if (holderPlans.error) console.warn('[admin/usuarios] planes titular:', holderPlans.error.message);
+if (memberPlans.error) console.warn('[admin/usuarios] planes miembro:', memberPlans.error.message);
+if (bookings.error) console.warn('[admin/usuarios] reservas:', bookings.error.message);
+
+const plans: PlanPreviewItem[] = [];
+for (const item of holderPlans.data ?? []) {
+  if (!item.id) continue;
+  plans.push({
+    id: item.id,
+    planName: item.plan_name ?? 'Plan',
+    scope: item.scope ?? 'individual',
+    status: item.status ?? 'active',
+    expiresOn: item.expires_on,
+    sessionsRemaining: item.sessions_remaining,
+    source: 'holder',
+  });
+}
+for (const item of memberPlans.data ?? []) {
+  const assignment = item.user_plans;
+  if (!assignment || Array.isArray(assignment) || !assignment.id) continue;
+  plans.push({
+    id: assignment.id,
+    planName: assignment.plan?.name ?? 'Plan',
+    scope: assignment.plan?.scope ?? 'individual',
+    status: assignment.status,
+    expiresOn: assignment.expires_on,
+    sessionsRemaining: null,
+    source: 'member',
+  });
+}
+
+const bookingItems: BookingPreviewItem[] = [];
+for (const item of bookings.data ?? []) {
+  if (!item.id) continue;
+  bookingItems.push({
+    id: item.id,
+    subject: item.service_title ?? item.activity_title ?? item.space_name ?? 'Reserva',
+    startsAt: item.starts_at,
+    status: item.status ?? 'pending',
+  });
+}
+---
+
+<AdminLayout title={userName}>
+  <div class="detail-grid">
+    <UserDetailPanel
+      client:load
+      profile={profile}
+      plans={plans.slice(0, 6)}
+      bookings={bookingItems}
+    />
+    <RelationsPanel
+      client:load
+      userId={profile.id}
+      userName={userName}
+      relations={relations}
+    />
+  </div>
+</AdminLayout>
+
+<style>
+  .detail-grid {
+    display: grid;
+    gap: clamp(1.25rem, 3vw, 2rem);
+    align-items: start;
+  }
+
+  @media (min-width: 64rem) {
+    .detail-grid {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    }
+  }
+</style>

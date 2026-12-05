@@ -72,3 +72,8 @@ export const Info = makeIcon('IconInfo', () => [
   h('path', { d: 'M12 16v-4' }),
   h('path', { d: 'M12 8h.01' }),
 ]);
+
+export const Plus = makeIcon('IconPlus', () => [
+  h('path', { d: 'M5 12h14' }),
+  h('path', { d: 'M12 5v14' }),
+]);

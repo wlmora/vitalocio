@@ -1,0 +1,64 @@
+---
+import UsersManager from '../../../components/admin/users/UsersManager.vue';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { listProfiles, parseProfileFilters } from '../../../lib/admin';
+import type { UserListDto } from '../../../lib/admin-contract';
+
+/**
+ * `/admin/usuarios` (spec 02 §11.1): listado SSR + isla `client:load`.
+ *
+ * El SSR comparte `listProfiles()` con `GET /api/admin/users`, así que la
+ * primera página y los filtros son idénticos con y sin JS. Si el SSR
+ * falla, se pasa `initial = null` y la isla reintenta al montar.
+ */
+
+export const prerender = false;
+
+const filters = parseProfileFilters(Astro.url.searchParams);
+
+let initial: UserListDto | null = null;
+try {
+  initial = await listProfiles(Astro.locals.supabase, filters);
+} catch (error) {
+  console.warn('[admin/usuarios] listado SSR no disponible:', error);
+}
+---
+
+<AdminLayout title="Usuarios">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow text-brand-cyan-ink">Personas</p>
+      <h1 class="page-head__title">Usuarios</h1>
+    </div>
+    <p class="page-head__desc">
+      Perfiles, beneficiarios y vínculos de acudientes.
+    </p>
+  </header>
+
+  <UsersManager client:load initial={initial} />
+</AdminLayout>
+
+<style>
+  .page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    margin-block-end: clamp(1.25rem, 3vw, 2rem);
+  }
+
+  .page-head__title {
+    margin: 0.25rem 0 0;
+    font-family: var(--font-display);
+    font-size: var(--text-h3);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .page-head__desc {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+</style>
