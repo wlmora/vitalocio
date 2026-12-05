@@ -1,0 +1,76 @@
+---
+import SpacesManager from '../../../components/admin/spaces/SpacesManager.vue';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { listSpaces, parseSpaceFilters } from '../../../lib/admin-portfolio';
+import type { NameOption, SpaceListDto } from '../../../lib/admin-contract';
+
+/**
+ * `/admin/espacios` (spec 02 §11.1): SSR del listado + isla `client:load`
+ * con la gestión de espacios y la consulta rápida de disponibilidad.
+ *
+ * `initial` comparte `listSpaces()` con `GET /api/admin/spaces`; `options`
+ * es el selector compacto (máx. 100) del verificador de disponibilidad.
+ */
+
+export const prerender = false;
+
+const filters = parseSpaceFilters(Astro.url.searchParams);
+
+let initial: SpaceListDto | null = null;
+try {
+  initial = await listSpaces(Astro.locals.supabase, filters);
+} catch (error) {
+  console.warn('[admin/espacios] listado SSR no disponible:', error);
+}
+
+const optionRows = await Astro.locals.supabase
+  .from('spaces')
+  .select('id, name')
+  .order('name', { ascending: true })
+  .limit(100);
+if (optionRows.error) console.warn('[admin/espacios] opciones:', optionRows.error.message);
+
+const options: NameOption[] = (optionRows.data ?? []).map((row) => ({
+  id: row.id,
+  name: row.name,
+}));
+---
+
+<AdminLayout title="Espacios">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow text-brand-cyan-ink">Operación</p>
+      <h1 class="page-head__title">Espacios</h1>
+    </div>
+    <p class="page-head__desc">
+      Consultorios, terrazas y salones: tarifas, aforo, estado y disponibilidad.
+    </p>
+  </header>
+
+  <SpacesManager client:load initial={initial} options={options} />
+</AdminLayout>
+
+<style>
+  .page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    margin-block-end: clamp(1.25rem, 3vw, 2rem);
+  }
+
+  .page-head__title {
+    margin: 0.25rem 0 0;
+    font-family: var(--font-display);
+    font-size: var(--text-h3);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .page-head__desc {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+</style>

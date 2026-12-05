@@ -331,6 +331,19 @@ begin
     raise exception 'cancellation_reason_required' using errcode = '23514';
   end if;
 
+  -- Orden importa: `validate_booking_target` (§6.6) exige, en todo UPDATE de
+  -- `bookings`, que la sesión apuntada siga `scheduled`. Si se cancela la
+  -- sesión primero, actualizar cada reserva activa fallaría con
+  -- `booking_session_not_schedulable`. Con una sesión inexistente este
+  -- UPDATE afecta 0 filas y el `session_not_found` de abajo sigue saliendo.
+  update public.bookings
+     set status = 'cancelled',
+         cancellation_reason = p_reason
+   where service_session_id = p_session_id
+     and status in ('pending', 'confirmed');
+
+  get diagnostics v_count = row_count;
+
   update public.service_sessions
      set status = 'cancelled'
    where id = p_session_id;
@@ -339,13 +352,6 @@ begin
     raise exception 'session_not_found' using errcode = '23503';
   end if;
 
-  update public.bookings
-     set status = 'cancelled',
-         cancellation_reason = p_reason
-   where service_session_id = p_session_id
-     and status in ('pending', 'confirmed');
-
-  get diagnostics v_count = row_count;
   return v_count;
 end;
 $$;

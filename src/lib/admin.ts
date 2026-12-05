@@ -11,7 +11,7 @@ import type { Database } from './database.types';
 import { profileFiltersSchema, uuidSchema } from './schemas';
 
 /**
- * Utilidades de servidor del módulo de usuarios (spec 02 §12.1, §12.3).
+ * Utilidades de servidor de los endpoints `/api/admin/*` (spec 02 §12.1).
  *
  * - `requireAdmin()` revalida el rol en cada endpoint `/api/admin/*`,
  *   aunque el middleware ya haya pasado (spec §10.4 regla 4).
@@ -20,9 +20,11 @@ import { profileFiltersSchema, uuidSchema } from './schemas';
  * - `mapPostgresError()` traduce los códigos de Postgres al contrato
  *   (§12.1: `23505 → conflict`, `23514 → validation_error`,
  *   `23503 → validation_error`, `42501 → forbidden`, `P0001 → invalid_transition`,
- *   `23P01 → space_time_conflict`) con mensajes en español.
+ *   `23P01 → space_time_conflict`) con mensajes en español; con casos de
+ *   dominio adicionales de perfiles, portafolio y sesiones.
  * - Mappers fila → DTO camelCase y `listProfiles()`, compartidos entre el
- *   endpoint `GET` y el SSR de `/admin/usuarios`.
+ *   endpoint `GET` y el SSR de `/admin/usuarios`. El portafolio y los
+ *   espacios tienen sus select/mappers/listados en `admin-portfolio.ts`.
  */
 
 type ProfileFilters = z.infer<typeof profileFiltersSchema>;
@@ -100,7 +102,13 @@ export function requireUuid(raw: string | undefined, message: string): string {
 /* --------------------------- Mapper Postgres -------------------------- */
 
 interface DomainRule {
-  code: 'validation_error' | 'conflict' | 'invalid_transition' | 'forbidden';
+  code:
+    | 'validation_error'
+    | 'conflict'
+    | 'invalid_transition'
+    | 'forbidden'
+    | 'not_found'
+    | 'space_time_conflict';
   message: string;
   fields?: Record<string, string[]>;
 }
@@ -118,6 +126,12 @@ function ruleFor(error: PostgrestError): DomainRule {
       }
       if (message.includes('guardian_relations_unique_pair')) {
         return { code: 'conflict', message: 'Ya existe ese vínculo entre ambos perfiles' };
+      }
+      if (message.includes('services_slug_key')) {
+        return { code: 'conflict', message: 'Ya existe un servicio con ese identificador' };
+      }
+      if (message.includes('spaces_slug_key')) {
+        return { code: 'conflict', message: 'Ya existe un espacio con ese identificador' };
       }
       return { code: 'conflict', message: 'Ya existe un registro con esos datos' };
 
@@ -174,20 +188,60 @@ function ruleFor(error: PostgrestError): DomainRule {
           fields: { memberId: ['Un perfil no puede ser su propio acudiente'] },
         };
       }
+      if (message.includes('service_host_invalid')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: {
+            hostProfileId: ['El aliado debe tener la categoría de anfitrión y no estar suspendido'],
+          },
+        };
+      }
+      if (message.includes('cancellation_reason_required')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { reason: ['Escribe un motivo de al menos 3 caracteres'] },
+        };
+      }
+      if (message.includes('service_sessions_time_check')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { endsAt: ['La hora de fin debe ser posterior al inicio'] },
+        };
+      }
+      if (message.includes('service_sessions_duration_check')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { endsAt: ['La sesión no puede durar más de 48 horas'] },
+        };
+      }
       return { code: 'validation_error', message: 'Revisa los datos enviados' };
 
     case '23503': // foreign_key_violation
+      if (message.includes('session_not_found')) {
+        return { code: 'not_found', message: 'Sesión no encontrada' };
+      }
+      if (message.includes('profiles')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { _: ['El perfil indicado no existe'] },
+        };
+      }
       return {
         code: 'validation_error',
         message: 'Revisa los datos enviados',
-        fields: { _: ['El perfil indicado no existe'] },
+        fields: { _: ['El registro referenciado no existe'] },
       };
 
     case '42501': // insufficient_privilege
       return { code: 'forbidden', message: 'Acceso denegado' };
 
-    case '23P01': // exclusion_violation (conflicto de espacio, spec §12.1)
-      return { code: 'invalid_transition', message: 'La operación entra en conflicto con otra reserva' };
+    case '23P01': // exclusion_violation: solape de espacio (spec §12.1)
+      return { code: 'space_time_conflict', message: 'El espacio ya está ocupado en ese horario' };
 
     case 'P0001': // raise_exception de funciones de dominio
       return { code: 'invalid_transition', message: 'La operación no es válida en el estado actual' };
@@ -270,7 +324,7 @@ export function toRelationDto(row: RelationEmbedRow): RelationDto {
  * Sanea el término de búsqueda: `,()` rompen la gramática `or=` de
  * PostgREST y `\` rompe el escape; se eliminan antes de componer el filtro.
  */
-function sanitizeSearchTerm(raw: string): string {
+export function sanitizeSearchTerm(raw: string): string {
   return raw.replace(/[,()\\]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 

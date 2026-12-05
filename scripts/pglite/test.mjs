@@ -4,9 +4,10 @@
 // Uso:  npm run db:test:pglite
 //
 // Aplica el shim del entorno Supabase (scripts/pglite/shim.sql) y las 9
-// migraciones de supabase/migrations/ en una base efímera, y luego ejecuta 30
+// migraciones de supabase/migrations/ en una base efímera, y luego ejecuta 40
 // aserciones de aislamiento por rol, ensure_profile, aforo, conflictos de
-// espacio, planes y RPCs. Sale con código 1 si algo falla.
+// espacio, portafolio/espacios (1B.6), planes y RPCs. Sale con código 1 si
+// algo falla.
 //
 // Nota: `supabase test db` (pgTAP, requiere Docker) sigue siendo la prueba
 // canónica; esta suite es el sustituto ejecutable en cualquier entorno.
@@ -517,6 +518,135 @@ await inTx(async () => {
       }
     }
   });
+});
+
+// ───────────────────────────────────────────────────────────────
+// 6. Portafolio y espacios (1B.6, §14)
+// ───────────────────────────────────────────────────────────────
+await inTx(async () => {
+  await seedCore();
+  const { member } = await seedCatalog();
+
+  await db.query(`
+    insert into public.spaces (slug, name, kind, capacity)
+    values ('sala-conflicto','Sala Conflicto','consulting_room', 8)
+    on conflict do nothing;
+  `);
+  const sp = await db.query(`select id from public.spaces where slug = 'sala-conflicto'`);
+  const spaceId = sp.rows[0].id;
+  const svc = await db.query(`select id from public.services where slug = 'servicio-x'`);
+  const serviceId = svc.rows[0].id;
+
+  // Verificación 1B.6: dos sesiones en el mismo espacio y franja.
+  await db.query(
+    `insert into public.service_sessions (service_id, space_id, starts_at, ends_at, status)
+     values ($1, $2, now() + interval '5 day', now() + interval '5 day 2 hours', 'scheduled')`,
+    [serviceId, spaceId],
+  );
+  ok('Primera sesión en el espacio → permitida');
+
+  await expectError(
+    'Segunda sesión en mismo espacio y franja → space_time_conflict',
+    `insert into public.service_sessions (service_id, space_id, starts_at, ends_at, status)
+     values ('${serviceId}', '${spaceId}', now() + interval '5 day 1 hour',
+             now() + interval '5 day 3 hours', 'scheduled')`,
+    'space_time_conflict',
+  );
+
+  // El conflicto es por espacio, no por tiempo global: otro espacio, misma franja.
+  await db.query(`
+    insert into public.spaces (slug, name, kind)
+    values ('sala-libre','Sala Libre','consulting_room')
+    on conflict do nothing;
+  `);
+  const other = await db.query(`select id from public.spaces where slug = 'sala-libre'`);
+  await db.query(
+    `insert into public.service_sessions (service_id, space_id, starts_at, ends_at, status)
+     values ($1, $2, now() + interval '5 day 1 hour', now() + interval '5 day 3 hours', 'scheduled')`,
+    [serviceId, other.rows[0].id],
+  );
+  ok('Misma franja en otro espacio → permitida');
+
+  // Verificación 1B.6: cambiar estado a 'cancelled' libera la franja.
+  const first = await db.query(
+    `select id from public.service_sessions
+      where space_id = $1 and status = 'scheduled'
+      order by starts_at limit 1`,
+    [spaceId],
+  );
+  await db.query(
+    `update public.service_sessions set status = 'cancelled' where id = $1`,
+    [first.rows[0].id],
+  );
+  ok('Sesión → cancelled (sin tocar el resto de campos)');
+
+  await db.query(
+    `insert into public.service_sessions (service_id, space_id, starts_at, ends_at, status)
+     values ($1, $2, now() + interval '5 day 1 hour', now() + interval '5 day 3 hours', 'scheduled')`,
+    [serviceId, spaceId],
+  );
+  ok('Franja liberada tras cancelar → nueva sesión permitida');
+
+  // Cancelación vía RPC con motivo (§9.3): admin, motivo y reserva asociada.
+  const created = await db.query(
+    `insert into public.service_sessions (service_id, starts_at, ends_at, status, capacity_override)
+     values ($1, now() + interval '6 day', now() + interval '6 day 2 hours', 'scheduled', 2)
+     returning id`,
+    [serviceId],
+  );
+  const sessionId = created.rows[0].id;
+  await db.query(
+    `insert into public.bookings (booking_type, beneficiary_profile_id, service_session_id, status, attendance)
+     values ('service_session', $1, $2, 'confirmed', 'pending')`,
+    [member, sessionId],
+  );
+
+  await asMember(async () => {
+    await expectError(
+      'admin_cancel_service_session() sin rol admin → forbidden',
+      `select public.admin_cancel_service_session('${sessionId}', 'motivo válido')`,
+      'forbidden',
+    );
+  });
+
+  await asAdmin(async () => {
+    await expectError(
+      'admin_cancel_service_session() sin motivo → cancellation_reason_required',
+      `select public.admin_cancel_service_session('${sessionId}', '  x ')`,
+      'cancellation_reason_required',
+    );
+    await expectError(
+      'admin_cancel_service_session() sesión inexistente → session_not_found',
+      `select public.admin_cancel_service_session('00000000-0000-0000-0000-000000000000', 'motivo válido')`,
+      'session_not_found',
+    );
+
+    const r = await db.query(
+      `select public.admin_cancel_service_session($1, $2) as cancelled`,
+      [sessionId, 'Reprogramación del taller'],
+    );
+    const n = r.rows[0].cancelled;
+    if (n === 1) ok('admin_cancel_service_session() → devuelve 1 reserva cancelada', `n=${n}`);
+    else bad('admin_cancel_service_session() → devuelve 1 reserva cancelada', `n=${n}`);
+  });
+
+  const state = await db.query(
+    `select s.status as session_status, b.status as booking_status, b.cancellation_reason
+       from public.service_sessions s
+       left join public.bookings b on b.service_session_id = s.id
+      where s.id = $1`,
+    [sessionId],
+  );
+  const row = state.rows[0];
+  if (
+    row.session_status === 'cancelled' &&
+    row.booking_status === 'cancelled' &&
+    row.cancellation_reason === 'Reprogramación del taller'
+  ) {
+    ok('Cancelación → sesión y reserva en cancelled con motivo');
+  } else {
+    bad('Cancelación → sesión y reserva en cancelled con motivo', JSON.stringify(row));
+  }
 });
 
 // ───────────────────────────────────────────────────────────────
