@@ -1,0 +1,121 @@
+---
+import PlansManager from '../../../components/admin/plans/PlansManager.vue';
+import PlanAssignmentPanel from '../../../components/admin/plans/PlanAssignmentPanel.vue';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import {
+  listPlanAssignments,
+  listPlans,
+  parsePlanAssignmentFilters,
+  parsePlanPageFilters,
+} from '../../../lib/admin-plans';
+import type { NameOption, PlanOption } from '../../../lib/admin-contract';
+
+/**
+ * `/admin/planes` (spec 02 §11.1): SSR del catálogo y de las asignaciones
+ * + dos islas `client:load` (`PlansManager` y `PlanAssignmentPanel`).
+ *
+ * - Cada isla lee query params distintos para no pisarse: el catálogo usa
+ *   `pq`/`pscope`/`pactive`/`ppage` y las asignaciones `q`/`status`/
+ *   `effective`/`scope`/`alert`/`page`.
+ * - Si un SSR falla, su isla reintenta al montar (patrón de 1B.5).
+ * - `services` alimenta el formulario de planes; `planOptions` el selector
+ *   de la nueva asignación (solo planes activos, recargado al abrirlo).
+ * - No hay datos semilla: todo lo que no exista responde vacío.
+ */
+
+export const prerender = false;
+
+const planFilters = parsePlanPageFilters(Astro.url.searchParams);
+const assignmentFilters = parsePlanAssignmentFilters(Astro.url.searchParams);
+const supabase = Astro.locals.supabase;
+
+let initialPlans = null;
+try {
+  initialPlans = await listPlans(supabase, planFilters);
+} catch (error) {
+  console.warn('[admin/planes] catálogo SSR no disponible:', error);
+}
+
+let initialAssignments = null;
+try {
+  initialAssignments = await listPlanAssignments(supabase, assignmentFilters);
+} catch (error) {
+  console.warn('[admin/planes] asignaciones SSR no disponibles:', error);
+}
+
+const [serviceRows, planRows] = await Promise.all([
+  supabase.from('services').select('id, title').order('title', { ascending: true }).limit(100),
+  supabase
+    .from('plans')
+    .select('id, name, scope, sessions_included, validity_days, price_cop, max_members')
+    .eq('is_active', true)
+    .order('name', { ascending: true })
+    .limit(100),
+]);
+
+if (serviceRows.error) console.warn('[admin/planes] servicios:', serviceRows.error.message);
+if (planRows.error) console.warn('[admin/planes] planes:', planRows.error.message);
+
+const services: NameOption[] = (serviceRows.data ?? []).map((row) => ({
+  id: row.id,
+  name: row.title,
+}));
+
+const planOptions: PlanOption[] = (planRows.data ?? []).map((row) => ({
+  id: row.id,
+  name: row.name,
+  scope: row.scope,
+  sessionsIncluded: row.sessions_included,
+  validityDays: row.validity_days,
+  priceCop: row.price_cop,
+  maxMembers: row.max_members,
+}));
+---
+
+<AdminLayout title="Planes">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow text-brand-cyan-ink">Catálogo</p>
+      <h1 class="page-head__title">Planes prepagados</h1>
+    </div>
+    <p class="page-head__desc">
+      Paquetes individuales o grupales a la medida, sus asignaciones y el saldo de sesiones.
+    </p>
+  </header>
+
+  <div class="stack">
+    <PlanAssignmentPanel client:load initial={initialAssignments} planOptions={planOptions} />
+    <PlansManager client:load initial={initialPlans} services={services} />
+  </div>
+</AdminLayout>
+
+<style>
+  .page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    margin-block-end: clamp(1.25rem, 3vw, 2rem);
+  }
+
+  .page-head__title {
+    margin: 0.25rem 0 0;
+    font-family: var(--font-display);
+    font-size: var(--text-h3);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .page-head__desc {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .stack {
+    display: grid;
+    gap: clamp(1.25rem, 3vw, 2rem);
+    align-items: start;
+  }
+</style>

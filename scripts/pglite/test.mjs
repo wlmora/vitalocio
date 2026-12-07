@@ -4,10 +4,10 @@
 // Uso:  npm run db:test:pglite
 //
 // Aplica el shim del entorno Supabase (scripts/pglite/shim.sql) y las 9
-// migraciones de supabase/migrations/ en una base efímera, y luego ejecuta 40
+// migraciones de supabase/migrations/ en una base efímera, y luego ejecuta 47
 // aserciones de aislamiento por rol, ensure_profile, aforo, conflictos de
-// espacio, portafolio/espacios (1B.6), planes y RPCs. Sale con código 1 si
-// algo falla.
+// espacio, portafolio/espacios (1B.6), planes, campañas empresariales (1B.8)
+// y RPCs. Sale con código 1 si algo falla.
 //
 // Nota: `supabase test db` (pgTAP, requiere Docker) sigue siendo la prueba
 // canónica; esta suite es el sustituto ejecutable en cualquier entorno.
@@ -647,6 +647,109 @@ await inTx(async () => {
   } else {
     bad('Cancelación → sesión y reserva en cancelled con motivo', JSON.stringify(row));
   }
+});
+
+// ───────────────────────────────────────────────────────────────
+// 7. Campañas empresariales (1B.8, §5.8, §6.6, §12.6)
+// ───────────────────────────────────────────────────────────────
+await inTx(async () => {
+  await seedCore();
+  const { member } = await ids();
+
+  // Un perfil con la categoría de empresa (corporate_client) y una sala
+  // base para la actividad en sede.
+  await db.query(`
+    insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data)
+    values ('55555555-5555-5555-5555-555555555555', 'empresa@vitalocio.com', now(), '{"full_name":"Carla Corp"}')
+    on conflict do nothing;
+  `);
+  await db.query(`
+    insert into public.profiles (auth_user_id, first_name, last_name, email, account_status, role, categories, organization_name)
+    values ('55555555-5555-5555-5555-555555555555', 'Carla', 'Corp', 'empresa@vitalocio.com',
+            'active', 'user', array['corporate_client']::public.user_category[], 'Andes Salud SAS')
+    on conflict (auth_user_id) do nothing;
+  `);
+  await db.query(`
+    insert into public.spaces (slug, name, kind, capacity)
+    values ('sala-campana','Sala Campaña','event_space', 40)
+    on conflict do nothing;
+  `);
+
+  const corp = await db.query(
+    `select id from public.profiles where auth_user_id = '55555555-5555-5555-5555-555555555555'`,
+  );
+  const corporateId = corp.rows[0].id;
+  const space = await db.query(`select id from public.spaces where slug = 'sala-campana'`);
+  const spaceId = space.rows[0].id;
+
+  await asAdmin(async () => {
+    const created = await db.query(
+      `insert into public.corporate_campaigns (corporate_profile_id, name, starts_on, ends_on, status)
+       values ($1, 'Campaña Andes 2026', current_date, current_date + 10, 'active')
+       returning id`,
+      [corporateId],
+    );
+    const campaignId = created.rows[0].id;
+    ok('Campaña con titular corporate_client → creada', campaignId);
+
+    // Verificación 1B.8: titular sin la categoría de empresa.
+    await expectError(
+      'Campaña con titular sin corporate_client → campaign_owner_invalid',
+      `insert into public.corporate_campaigns (corporate_profile_id, name, starts_on, ends_on)
+       values ('${member}', 'Campaña Sin Empresa', current_date, current_date + 5)`,
+      'campaign_owner_invalid',
+    );
+
+    await expectError(
+      'Campaña con fin antes del inicio → corporate_campaigns_dates_check',
+      `insert into public.corporate_campaigns (corporate_profile_id, name, starts_on, ends_on)
+       values ('${corporateId}', 'Campaña Invertida', current_date + 5, current_date)`,
+      'corporate_campaigns_dates_check',
+    );
+
+    // Actividad en sede (location_text) dentro del rango → permitida.
+    // 15:00 UTC = 10:00 en America/Bogota, mismo día civil.
+    await db.query(
+      `insert into public.campaign_activities (campaign_id, title, starts_at, ends_at, location_text, status)
+       values ($1, 'Jornada en la sede del cliente', current_date + 2 + interval '15 hours',
+               current_date + 2 + interval '17 hours', 'Sede Andes Salud · Bogotá', 'scheduled')`,
+      [campaignId],
+    );
+    ok('Actividad dentro del rango con ubicación → creada');
+
+    // Verificación 1B.8: fuera del rango de la campaña.
+    await expectError(
+      'Actividad fuera del rango de campaña → activity_outside_campaign_range',
+      `insert into public.campaign_activities (campaign_id, title, starts_at, ends_at, location_text)
+       values ('${campaignId}', 'Jornada Fuera de Rango', current_date + 20 + interval '15 hours',
+               current_date + 20 + interval '17 hours', 'Bogotá')`,
+      'activity_outside_campaign_range',
+    );
+
+    // Verificación 1B.8: sin espacio ni ubicación.
+    await expectError(
+      'Actividad sin espacio ni ubicación → campaign_activities_location_check',
+      `insert into public.campaign_activities (campaign_id, title, starts_at, ends_at)
+       values ('${campaignId}', 'Jornada Sin Lugar', current_date + 3 + interval '15 hours',
+               current_date + 3 + interval '17 hours')`,
+      'campaign_activities_location_check',
+    );
+
+    // Actividad en la sala de la campaña y solape con otra en la misma sala.
+    await db.query(
+      `insert into public.campaign_activities (campaign_id, title, space_id, starts_at, ends_at, status)
+       values ($1, 'Taller en Sala Campaña', $2, current_date + 4 + interval '15 hours',
+               current_date + 4 + interval '17 hours', 'scheduled')`,
+      [campaignId, spaceId],
+    );
+    await expectError(
+      'Actividad con la sala ocupada en esa franja → space_time_conflict',
+      `insert into public.campaign_activities (campaign_id, title, space_id, starts_at, ends_at, status)
+       values ('${campaignId}', 'Segunda Actividad en Sala', '${spaceId}',
+               current_date + 4 + interval '16 hours', current_date + 4 + interval '18 hours', 'scheduled')`,
+      'space_time_conflict',
+    );
+  });
 });
 
 // ───────────────────────────────────────────────────────────────

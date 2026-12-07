@@ -21,7 +21,8 @@ import { profileFiltersSchema, uuidSchema } from './schemas';
  *   (§12.1: `23505 → conflict`, `23514 → validation_error`,
  *   `23503 → validation_error`, `42501 → forbidden`, `P0001 → invalid_transition`,
  *   `23P01 → space_time_conflict`) con mensajes en español; con casos de
- *   dominio adicionales de perfiles, portafolio y sesiones.
+ *   dominio adicionales de perfiles, portafolio, sesiones, planes y
+ *   campañas.
  * - Mappers fila → DTO camelCase y `listProfiles()`, compartidos entre el
  *   endpoint `GET` y el SSR de `/admin/usuarios`. El portafolio y los
  *   espacios tienen sus select/mappers/listados en `admin-portfolio.ts`.
@@ -108,7 +109,9 @@ interface DomainRule {
     | 'invalid_transition'
     | 'forbidden'
     | 'not_found'
-    | 'space_time_conflict';
+    | 'space_time_conflict'
+    | 'plan_exhausted'
+    | 'plan_max_members_exceeded';
   message: string;
   fields?: Record<string, string[]>;
 }
@@ -132,6 +135,9 @@ function ruleFor(error: PostgrestError): DomainRule {
       }
       if (message.includes('spaces_slug_key')) {
         return { code: 'conflict', message: 'Ya existe un espacio con ese identificador' };
+      }
+      if (message.includes('user_plan_members_unique')) {
+        return { code: 'conflict', message: 'Ese beneficiario ya hace parte del paquete' };
       }
       return { code: 'conflict', message: 'Ya existe un registro con esos datos' };
 
@@ -197,6 +203,48 @@ function ruleFor(error: PostgrestError): DomainRule {
           },
         };
       }
+      if (message.includes('campaign_owner_invalid')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: {
+            corporateProfileId: [
+              'El titular debe tener la categoría de empresa y una cuenta activa',
+            ],
+          },
+        };
+      }
+      if (message.includes('activity_outside_campaign_range')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: {
+            startsAt: ['La actividad debe caer dentro del rango de la campaña'],
+            endsAt: ['La actividad debe caer dentro del rango de la campaña'],
+          },
+        };
+      }
+      if (message.includes('corporate_campaigns_dates_check')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { endsOn: ['La campaña no puede terminar antes de iniciar'] },
+        };
+      }
+      if (message.includes('campaign_activities_time_check')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { endsAt: ['La hora de fin debe ser posterior al inicio'] },
+        };
+      }
+      if (message.includes('campaign_activities_location_check')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { locationText: ['Indica un espacio o una ubicación'] },
+        };
+      }
       if (message.includes('cancellation_reason_required')) {
         return {
           code: 'validation_error',
@@ -218,11 +266,81 @@ function ruleFor(error: PostgrestError): DomainRule {
           fields: { endsAt: ['La sesión no puede durar más de 48 horas'] },
         };
       }
+      if (message.includes('plans_scope_members_check')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: {
+            maxMembers: ['Un plan individual admite 1 miembro y un plan grupal al menos 2'],
+          },
+        };
+      }
+      if (message.includes('plan_max_members_exceeded')) {
+        return { code: 'plan_max_members_exceeded', message: 'El paquete no admite tantos beneficiarios' };
+      }
+      if (message.includes('plan_member_category_required')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { memberIds: ['El beneficiario debe tener la categoría de beneficiario'] },
+        };
+      }
+      if (message.includes('plan_members_required')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: {
+            memberIds: ['Indica los beneficiarios: el titular no es beneficiario'],
+          },
+        };
+      }
+      if (message.includes('plan_exhausted')) {
+        return { code: 'plan_exhausted', message: 'El paquete no tiene sesiones disponibles' };
+      }
+      if (message.includes('plan_not_active')) {
+        return { code: 'invalid_transition', message: 'La asignación del paquete no está vigente' };
+      }
+      if (message.includes('user_plans_dates_check')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { expiresOn: ['La vigencia no puede terminar antes de iniciar'] },
+        };
+      }
+      if (message.includes('user_plans_expiry_check')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { expiresOn: ['La vigencia no puede superar los 1095 días'] },
+        };
+      }
       return { code: 'validation_error', message: 'Revisa los datos enviados' };
 
     case '23503': // foreign_key_violation
+      if (message.includes('plan_not_found')) {
+        return { code: 'not_found', message: 'Paquete no encontrado' };
+      }
+      if (message.includes('holder_not_found')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { holderProfileId: ['El titular indicado no existe'] },
+        };
+      }
+      if (message.includes('user_plan_member_id')) {
+        // `bookings.user_plan_member_id` es `ON DELETE RESTRICT` (§5.9): el
+        // historial de reservas manda sobre quitar al beneficiario (§12.5).
+        return {
+          code: 'conflict',
+          message:
+            'Ese beneficiario ya tiene reservas asociadas: conserva el historial o cancela la asignación completa.',
+        };
+      }
       if (message.includes('session_not_found')) {
         return { code: 'not_found', message: 'Sesión no encontrada' };
+      }
+      if (message.includes('campaign_not_found')) {
+        return { code: 'not_found', message: 'Campaña no encontrada' };
       }
       if (message.includes('profiles')) {
         return {

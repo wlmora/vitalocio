@@ -25,6 +25,16 @@ export type ServiceStatus = Enums['service_status'];
 export type SessionStatus = Enums['session_status'];
 export type SpaceKind = Enums['space_kind'];
 export type SpaceStatus = Enums['space_status'];
+export type PlanScope = Enums['plan_scope'];
+export type CampaignStatus = Enums['campaign_status'];
+export type ActivityStatus = Enums['activity_status'];
+
+/**
+ * Estado efectivo de una asignación (spec 02 §8.3, `v_user_plan_usage`):
+ * `active` vigente, `expired` vencida, `exhausted` sin saldo y `cancelled`
+ * cancelada. Es el que el panel muestra en su badge.
+ */
+export type EffectivePlanStatus = 'active' | 'expired' | 'exhausted' | 'cancelled';
 
 /** Perfil en formato camelCase; sin `role`, con `hasAccount` para la UI. */
 export interface UserProfileDto {
@@ -193,6 +203,157 @@ export interface AvailabilityDto {
   busy: BusySlotDto[];
 }
 
+/* ------------------------- Planes prepagados --------------------------- */
+
+/** Definición de paquete del catálogo (spec 02 §12.5). */
+export interface PlanDto {
+  id: string;
+  name: string;
+  description: string | null;
+  scope: PlanScope;
+  sessionsIncluded: number;
+  validityDays: number;
+  priceCop: number;
+  serviceId: string | null;
+  serviceName: string | null;
+  maxMembers: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Respuesta paginada estándar (spec 02 §12.1). */
+export interface PlanListDto {
+  items: PlanDto[];
+  page: number;
+  perPage: number;
+  total: number;
+}
+
+/** Opción de catálogo para el selector de "nueva asignación". */
+export interface PlanOption {
+  id: string;
+  name: string;
+  scope: PlanScope;
+  sessionsIncluded: number;
+  validityDays: number;
+  priceCop: number;
+  maxMembers: number;
+}
+
+/** Beneficiario incluido en una asignación (`user_plan_members`). */
+export interface PlanAssignmentMemberDto {
+  /** Id del vínculo (`user_plan_members.id`), el que referencia `bookings`. */
+  id: string;
+  profileId: string;
+  name: string;
+  addedAt: string;
+}
+
+/**
+ * Asignación concreta con saldo, vigencia y estado efectivo
+ * (spec 02 §12.5, sobre `v_user_plan_usage`).
+ */
+export interface PlanAssignmentDto {
+  id: string;
+  planId: string;
+  planName: string;
+  scope: PlanScope;
+  holderProfileId: string;
+  holderName: string;
+  sessionsIncluded: number;
+  sessionsUsed: number;
+  sessionsRemaining: number;
+  maxMembers: number;
+  membersCount: number;
+  members: PlanAssignmentMemberDto[];
+  startsOn: string;
+  expiresOn: string;
+  status: UserPlanStatus;
+  effectiveStatus: EffectivePlanStatus;
+  priceCop: number;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Respuesta paginada estándar (spec 02 §12.1). */
+export interface PlanAssignmentListDto {
+  items: PlanAssignmentDto[];
+  page: number;
+  perPage: number;
+  total: number;
+}
+
+/* ------------------------ Campañas empresariales ------------------------ */
+
+/**
+ * Campaña empresarial de un `corporate_client` (spec 02 §12.6). El
+ * representante y el espacio llegan resueltos a texto para la tabla.
+ */
+export interface CampaignDto {
+  id: string;
+  corporateProfileId: string;
+  /** Nombre completo del representante corporativo. */
+  corporateName: string;
+  /** Razón social del representante, si la tiene. */
+  organizationName: string | null;
+  name: string;
+  description: string | null;
+  status: CampaignStatus;
+  startsOn: string;
+  endsOn: string;
+  budgetCop: number | null;
+  spaceId: string | null;
+  spaceName: string | null;
+  /** Actividades creadas para esta campaña en la página listada. */
+  activitiesCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Respuesta paginada estándar (spec 02 §12.1). */
+export interface CampaignListDto {
+  items: CampaignDto[];
+  page: number;
+  perPage: number;
+  total: number;
+}
+
+/** Opción compacta para el selector de campañas del panel de actividades. */
+export interface CampaignOption {
+  id: string;
+  name: string;
+  status: CampaignStatus;
+  startsOn: string;
+  endsOn: string;
+}
+
+/** Actividad extramural o en sede dentro de una campaña (§12.6). */
+export interface CampaignActivityDto {
+  id: string;
+  campaignId: string;
+  title: string;
+  description: string | null;
+  serviceId: string | null;
+  serviceName: string | null;
+  spaceId: string | null;
+  spaceName: string | null;
+  /** Texto libre de ubicación cuando no hay espacio asignado. */
+  locationText: string | null;
+  startsAt: string;
+  endsAt: string;
+  capacity: number | null;
+  status: ActivityStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Listado de actividades de una campaña, ordenado por `starts_at` (§12.6). */
+export interface CampaignActivityListDto {
+  items: CampaignActivityDto[];
+}
+
 /* ------------------------------- Etiquetas ------------------------------- */
 
 export const USER_CATEGORY_LABELS: Record<UserCategory, string> = {
@@ -260,6 +421,73 @@ export const BOOKING_STATUS_TONES: Record<
 export const PLAN_STATUS_LABELS: Record<UserPlanStatus, string> = {
   active: 'Activa',
   cancelled: 'Cancelada',
+};
+
+export const PLAN_STATUS_TONES: Record<UserPlanStatus, 'neutral' | 'danger'> = {
+  active: 'neutral',
+  cancelled: 'danger',
+};
+
+export const PLAN_SCOPE_LABELS: Record<PlanScope, string> = {
+  individual: 'Individual',
+  group: 'Grupal',
+};
+
+export const PLAN_SCOPE_TONES: Record<PlanScope, 'info' | 'success'> = {
+  individual: 'info',
+  group: 'success',
+};
+
+export const PLAN_EFFECTIVE_STATUS_LABELS: Record<EffectivePlanStatus, string> = {
+  active: 'Vigente',
+  expired: 'Vencida',
+  exhausted: 'Agotada',
+  cancelled: 'Cancelada',
+};
+
+export const PLAN_EFFECTIVE_STATUS_TONES: Record<
+  EffectivePlanStatus,
+  'success' | 'warning' | 'neutral'
+> = {
+  active: 'success',
+  expired: 'warning',
+  exhausted: 'warning',
+  cancelled: 'neutral',
+};
+
+/** Etiquetas de los atajos de alerta del panel (`?alert=`). */
+export const PLAN_ALERT_LABELS: Record<'expiring' | 'low', string> = {
+  expiring: 'Por vencer (30 días)',
+  low: 'Saldo bajo (≤ 2)',
+};
+
+export const CAMPAIGN_STATUS_LABELS: Record<CampaignStatus, string> = {
+  draft: 'Borrador',
+  active: 'Activa',
+  completed: 'Completada',
+  cancelled: 'Cancelada',
+};
+
+export const CAMPAIGN_STATUS_TONES: Record<
+  CampaignStatus,
+  'warning' | 'info' | 'success' | 'neutral'
+> = {
+  draft: 'warning',
+  active: 'info',
+  completed: 'success',
+  cancelled: 'neutral',
+};
+
+export const ACTIVITY_STATUS_LABELS: Record<ActivityStatus, string> = {
+  scheduled: 'Programada',
+  completed: 'Completada',
+  cancelled: 'Cancelada',
+};
+
+export const ACTIVITY_STATUS_TONES: Record<ActivityStatus, 'info' | 'success' | 'neutral'> = {
+  scheduled: 'info',
+  completed: 'success',
+  cancelled: 'neutral',
 };
 
 export const SERVICE_KIND_LABELS: Record<ServiceKind, string> = {

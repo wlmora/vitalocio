@@ -4,10 +4,12 @@ import { z } from 'zod';
 z.config(z.locales.es());
 
 // Los esquemas de las entidades llegan con sus subfases (plan, campaign,
-// booking): 1B.6 añade service + space.
+// booking): 1B.6 añade service + space; 1B.7, plan; 1B.8, campaign.
 export * from './common';
 export * from './auth';
 export * from './profile';
 export * from './guardian';
 export * from './service';
 export * from './space';
+export * from './plan';
+export * from './campaign';

@@ -66,7 +66,8 @@ const [
     .from('v_user_plan_usage')
     .select('holder_name, plan_name, expires_on, sessions_remaining')
     .eq('effective_status', 'active')
-    .lte('expires_on', in30Days)
+    // Alertas del §12.8: vence en 30 días **o** saldo ≤ 2 sesiones.
+    .or(`expires_on.lte.${in30Days},sessions_remaining.lte.2`)
     .order('expires_on', { ascending: true })
     .limit(5),
 
@@ -238,11 +239,11 @@ function labelOr(raw: string | null, labels: Record<string, string>, fallback: s
       }
     </section>
 
-    <!-- Planes activos y por vencer -->
+    <!-- Planes activos: por vencer o con saldo bajo -->
     <section class="card" aria-labelledby="card-plans">
       <h2 id="card-plans" class="card__title">
         <CalendarClock size={18} aria-hidden="true" />
-        Planes activos y por vencer
+        Planes activos y alertas
       </h2>
       {
         activePlans === null || expiringPlans === null ? (
@@ -261,25 +262,37 @@ function labelOr(raw: string | null, labels: Record<string, string>, fallback: s
                 : 'Asignaciones de planes vigentes.'}
             </p>
 
-            <p class="card__subhead">Por vencer (30 días)</p>
+            <p class="card__subhead">Por vencer o con saldo bajo</p>
             {expiringPlans.length === 0 ? (
-              <p class="card__note">Ningún plan vence en los próximos 30 días.</p>
+              <p class="card__note">
+                Ningún plan vence en los próximos 30 días ni tiene saldo de 2 sesiones o menos.
+              </p>
             ) : (
               <ul class="plan-list">
-                {expiringPlans.map((plan) => (
-                  <li class="plan">
-                    <span class="plan__main">
-                      <span class="plan__holder">{plan.holder_name ?? 'Sin titular'}</span>
-                      <span class="plan__name">{plan.plan_name ?? 'Plan'}</span>
-                    </span>
-                    <span class="plan__meta">
-                      <span class="plan__sessions">{plan.sessions_remaining ?? 0} sesiones</span>
-                      <time class="plan__expiry" datetime={plan.expires_on ?? undefined}>
-                        {plan.expires_on ? formatBogotaDateOnly(plan.expires_on) : '—'}
-                      </time>
-                    </span>
-                  </li>
-                ))}
+                {expiringPlans.map((plan) => {
+                  const sessions = plan.sessions_remaining ?? 0;
+                  const lowBalance = sessions <= 2;
+                  const expiringSoon = Boolean(plan.expires_on && plan.expires_on <= in30Days);
+                  return (
+                    <li class="plan">
+                      <span class="plan__main">
+                        <span class="plan__holder">{plan.holder_name ?? 'Sin titular'}</span>
+                        <span class="plan__name">{plan.plan_name ?? 'Plan'}</span>
+                      </span>
+                      <span class="plan__meta">
+                        <span class:list={['plan__sessions', { 'plan__sessions--low': lowBalance }]}>
+                          {sessions} sesiones{lowBalance ? ' · saldo bajo' : ''}
+                        </span>
+                        <time
+                          class:list={['plan__expiry', { 'plan__expiry--far': !expiringSoon }]}
+                          datetime={plan.expires_on ?? undefined}
+                        >
+                          {plan.expires_on ? formatBogotaDateOnly(plan.expires_on) : '—'}
+                        </time>
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
 
@@ -614,8 +627,18 @@ function labelOr(raw: string | null, labels: Record<string, string>, fallback: s
     font-variant-numeric: tabular-nums;
   }
 
+  .plan__sessions--low {
+    color: var(--color-feedback-warning-ink);
+    font-weight: 600;
+  }
+
   .plan__expiry {
     color: var(--color-feedback-warning-ink);
     font-weight: 600;
+  }
+
+  .plan__expiry--far {
+    color: var(--color-text-secondary);
+    font-weight: 400;
   }
 </style>

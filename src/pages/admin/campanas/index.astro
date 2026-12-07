@@ -1,0 +1,115 @@
+---
+import CampaignActivitiesPanel from '../../../components/admin/campaigns/CampaignActivitiesPanel.vue';
+import CampaignsManager from '../../../components/admin/campaigns/CampaignsManager.vue';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { listCampaigns, parseCampaignPageFilters } from '../../../lib/admin-campaigns';
+import type { CampaignListDto, CampaignOption, NameOption } from '../../../lib/admin-contract';
+
+/**
+ * `/admin/campanas` (spec 02 §11.1): SSR del catálogo de campañas + dos
+ * islas `client:load` (`CampaignsManager` y `CampaignActivitiesPanel`).
+ *
+ * - El catálogo lee las claves con prefijo `c` (`cq`, `cstatus`, `cpage`)
+ *   para no pisar los parámetros del panel ni del fallback GET sin JS.
+ * - `campaignOptions` alimenta el selector de campañas del panel y se
+ *   recarga con el evento `admin:campaigns-changed` al crear o editar.
+ * - No hay datos semilla: todo lo que no exista responde vacío.
+ */
+
+export const prerender = false;
+
+const filters = parseCampaignPageFilters(Astro.url.searchParams);
+const supabase = Astro.locals.supabase;
+
+let initial: CampaignListDto | null = null;
+try {
+  initial = await listCampaigns(supabase, filters);
+} catch (error) {
+  console.warn('[admin/campanas] SSR de campañas no disponible:', error);
+}
+
+const [spaceRows, serviceRows, campaignRows] = await Promise.all([
+  supabase.from('spaces').select('id, name').order('name', { ascending: true }).limit(100),
+  supabase.from('services').select('id, title').order('title', { ascending: true }).limit(100),
+  supabase
+    .from('corporate_campaigns')
+    .select('id, name, status, starts_on, ends_on')
+    .order('created_at', { ascending: false })
+    .limit(100),
+]);
+
+if (spaceRows.error) console.warn('[admin/campanas] espacios:', spaceRows.error.message);
+if (serviceRows.error) console.warn('[admin/campanas] servicios:', serviceRows.error.message);
+if (campaignRows.error) console.warn('[admin/campanas] campañas:', campaignRows.error.message);
+
+const spaces: NameOption[] = (spaceRows.data ?? []).map((row) => ({
+  id: row.id,
+  name: row.name,
+}));
+
+const services: NameOption[] = (serviceRows.data ?? []).map((row) => ({
+  id: row.id,
+  name: row.title,
+}));
+
+const campaignOptions: CampaignOption[] = (campaignRows.data ?? []).map((row) => ({
+  id: row.id,
+  name: row.name,
+  status: row.status,
+  startsOn: row.starts_on,
+  endsOn: row.ends_on,
+}));
+---
+
+<AdminLayout title="Campañas">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow text-brand-cyan-ink">Empresas</p>
+      <h1 class="page-head__title">Campañas empresariales</h1>
+    </div>
+    <p class="page-head__desc">
+      Campañas de clientes corporativos y sus actividades extramurales o en sede.
+    </p>
+  </header>
+
+  <div class="stack">
+    <CampaignsManager client:load initial={initial} spaces={spaces} />
+    <CampaignActivitiesPanel
+      client:load
+      campaignOptions={campaignOptions}
+      spaces={spaces}
+      services={services}
+    />
+  </div>
+</AdminLayout>
+
+<style>
+  .page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    margin-block-end: clamp(1.25rem, 3vw, 2rem);
+  }
+
+  .page-head__title {
+    margin: 0.25rem 0 0;
+    font-family: var(--font-display);
+    font-size: var(--text-h3);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .page-head__desc {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .stack {
+    display: grid;
+    gap: clamp(1.25rem, 3vw, 2rem);
+    align-items: start;
+  }
+</style>
