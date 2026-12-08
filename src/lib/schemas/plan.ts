@@ -131,7 +131,9 @@ export const planFiltersSchema = z.object({
  * Filtros de `GET /api/admin/plan-assignments` sobre `v_user_plan_usage`
  * (spec §12.5). Superset tipado: `effective` replica el estado efectivo de
  * la vista y `alert` agrega los atajos de vencimiento/saldo bajo del panel
- * (spec §11.1, §12.8).
+ * (spec §11.1, §12.8). `memberId` restringe a los paquetes donde esa
+ * persona es beneficiaria (1B.9: planes elegibles con saldo para la
+ * reserva en nombre de un tercero).
  */
 export const planAssignmentFiltersSchema = z.object({
   q: z.string().trim().max(120).optional(),
@@ -139,6 +141,7 @@ export const planAssignmentFiltersSchema = z.object({
   scope: planScopeSchema.optional(),
   effective: planEffectiveStatusSchema.optional(),
   alert: z.enum(['expiring', 'low']).optional(),
+  memberId: uuidSchema.optional(),
   page: z.coerce.number().int().min(1).default(1),
   perPage: z.coerce.number().int().min(1).max(100).default(25),
 });

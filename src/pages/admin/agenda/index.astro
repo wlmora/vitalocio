@@ -1,0 +1,100 @@
+---
+import BookingsManager from '../../../components/admin/bookings/BookingsManager.vue';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import {
+  listAgenda,
+  listBookings,
+  parseAgendaFilters,
+  parseBookingFilters,
+} from '../../../lib/admin-bookings';
+import type { AgendaListDto, BookingListDto, NameOption } from '../../../lib/admin-contract';
+
+/**
+ * `/admin/agenda` (spec 02 §11.1, §12.7): agenda unificada y reservas del
+ * día a día. SSR de los dos listados que comparten el rango y los filtros
+ * con `GET /api/admin/agenda` y `GET /api/admin/bookings`; la isla
+ * `client:load` administra la vista lista/semana, los filtros y las
+ * acciones rápidas de asistencia, pago y cancelación.
+ *
+ * `spaces` es el selector de alquiler (solo espacios `available`) que
+ * usa `BookingFormDialog.vue` para las reservas directas de espacio.
+ */
+
+export const prerender = false;
+
+const bookingFilters = parseBookingFilters(Astro.url.searchParams);
+const agendaRange = parseAgendaFilters(Astro.url.searchParams);
+
+let initialBookings: BookingListDto | null = null;
+try {
+  initialBookings = await listBookings(Astro.locals.supabase, bookingFilters);
+} catch (error) {
+  console.warn('[admin/agenda] reservas SSR no disponibles:', error);
+}
+
+let initialAgenda: AgendaListDto | null = null;
+try {
+  initialAgenda = await listAgenda(Astro.locals.supabase, agendaRange);
+} catch (error) {
+  console.warn('[admin/agenda] agenda SSR no disponible:', error);
+}
+
+const spaceRows = await Astro.locals.supabase
+  .from('spaces')
+  .select('id, name')
+  .eq('status', 'available')
+  .order('name', { ascending: true })
+  .limit(100);
+if (spaceRows.error) console.warn('[admin/agenda] espacios:', spaceRows.error.message);
+
+const spaceOptions: NameOption[] = (spaceRows.data ?? []).map((row) => ({
+  id: row.id,
+  name: row.name,
+}));
+---
+
+<AdminLayout title="Agenda">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow text-brand-cyan-ink">Operación</p>
+      <h1 class="page-head__title">Agenda y reservas</h1>
+    </div>
+    <p class="page-head__desc">
+      Sesiones, actividades de campaña y alquileres de espacio en un solo calendario, con
+      asistencia, pago y cancelaciones.
+    </p>
+  </header>
+
+  <BookingsManager
+    client:load
+    initialBookings={initialBookings}
+    initialAgenda={initialAgenda}
+    spaceOptions={spaceOptions}
+  />
+</AdminLayout>
+
+<style>
+  .page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    margin-block-end: clamp(1.25rem, 3vw, 2rem);
+  }
+
+  .page-head__title {
+    margin: 0.25rem 0 0;
+    font-family: var(--font-display);
+    font-size: var(--text-h3);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .page-head__desc {
+    margin: 0;
+    max-width: 42ch;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+</style>

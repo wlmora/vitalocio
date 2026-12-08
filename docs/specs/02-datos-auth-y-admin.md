@@ -1909,9 +1909,17 @@ begin
   -- sesión primero, actualizar cada reserva activa fallaría con
   -- `booking_session_not_schedulable`. Con una sesión inexistente este
   -- UPDATE afecta 0 filas y el `session_not_found` de abajo sigue saliendo.
+  -- `attendance_requires_confirmed_booking` (§6.6) exige asistencia
+  -- `pending` fuera de `confirmed`/`completed`: si alguna reserva activa ya
+  -- fue marcada (`attended`, `late`, `absent`, `excused`), cancelar la sesión
+  -- fallaría en bloque. Al cancelar la asistencia deja de corresponder, así
+  -- que se reinicia en la misma escritura. El trigger
+  -- `validate_booking_target` (§6.6) vuelve a normalizar el `not_applicable`
+  -- de las reservas de espacio.
   update public.bookings
      set status = 'cancelled',
-         cancellation_reason = p_reason
+         cancellation_reason = p_reason,
+         attendance = 'pending'
    where service_session_id = p_session_id
      and status in ('pending', 'confirmed');
 

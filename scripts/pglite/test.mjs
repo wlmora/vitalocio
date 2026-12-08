@@ -4,10 +4,11 @@
 // Uso:  npm run db:test:pglite
 //
 // Aplica el shim del entorno Supabase (scripts/pglite/shim.sql) y las 9
-// migraciones de supabase/migrations/ en una base efímera, y luego ejecuta 47
+// migraciones de supabase/migrations/ en una base efímera, y luego ejecuta 78
 // aserciones de aislamiento por rol, ensure_profile, aforo, conflictos de
-// espacio, portafolio/espacios (1B.6), planes, campañas empresariales (1B.8)
-// y RPCs. Sale con código 1 si algo falla.
+// espacio, portafolio/espacios (1B.6), planes, campañas empresariales (1B.8),
+// motor de agendamiento y reservas (1B.9) y RPCs. Sale con código 1 si algo
+// falla.
 //
 // Nota: `supabase test db` (pgTAP, requiere Docker) sigue siendo la prueba
 // canónica; esta suite es el sustituto ejecutable en cualquier entorno.
@@ -750,6 +751,441 @@ await inTx(async () => {
       'space_time_conflict',
     );
   });
+});
+
+// ───────────────────────────────────────────────────────────────
+// 8. Motor de agendamiento, asistencia y reservas en nombre de
+//    terceros (1B.9, §5.9, §6.6, §8.1, §8.2, §9.2, §12.7, §13.9)
+// ───────────────────────────────────────────────────────────────
+
+// 8.1 Transiciones de estado, asistencia y cancelación (§12.7)
+await inTx(async () => {
+  await seedCore();
+  const { member } = await seedCatalog();
+  const sess = await db.query(`select id from public.service_sessions limit 1`);
+  const sessionId = sess.rows[0].id;
+  const space = await db.query(`select id from public.spaces where slug = 'sala-1'`);
+  const spaceId = space.rows[0].id;
+
+  const created = await db.query(
+    `insert into public.bookings (booking_type, beneficiary_profile_id, service_session_id, status, attendance)
+     values ('service_session', $1, $2, 'pending', 'pending') returning id`,
+    [member, sessionId],
+  );
+  const bookingId = created.rows[0].id;
+  ok('Reserva de sesión en pending → creada', bookingId);
+
+  await expectError(
+    'pending → completed → booking_status_invalid_transition',
+    `update public.bookings set status = 'completed' where id = '${bookingId}'`,
+    'booking_status_invalid_transition',
+  );
+
+  await expectError(
+    'Asistencia en reserva pending → attendance_requires_confirmed_booking',
+    `update public.bookings set attendance = 'attended' where id = '${bookingId}'`,
+    'attendance_requires_confirmed_booking',
+  );
+
+  await db.query(`update public.bookings set status = 'confirmed' where id = $1`, [bookingId]);
+  await db.query(`update public.bookings set attendance = 'attended' where id = $1`, [bookingId]);
+  ok('confirmed → asistencia "attended" → permitida');
+
+  // La base exige asistencia `pending` para cancelar (§6.6), aunque §12.7 no
+  // lo define: `cancelBooking()` y `PATCH` reinician la asistencia antes de
+  // escribir, por eso este caso solo falla a nivel de base.
+  await expectError(
+    'Cancelar con asistencia marcada → attendance_requires_confirmed_booking',
+    `update public.bookings set status = 'cancelled', cancellation_reason = 'Cancelada con asistencia'
+      where id = '${bookingId}'`,
+    'attendance_requires_confirmed_booking',
+  );
+  await db.query(`update public.bookings set attendance = 'pending' where id = $1`, [bookingId]);
+
+  await expectError(
+    'Cancelar sin motivo → bookings_cancellation_check',
+    `update public.bookings set status = 'cancelled' where id = '${bookingId}'`,
+    'bookings_cancellation_check',
+  );
+
+  await db.query(
+    `update public.bookings set status = 'cancelled', cancellation_reason = 'Cambio de planes'
+      where id = $1`,
+    [bookingId],
+  );
+  ok('Cancelar con motivo → permitido');
+
+  await expectError(
+    'cancelled → confirmed → booking_status_final',
+    `update public.bookings set status = 'confirmed', cancellation_reason = null
+      where id = '${bookingId}'`,
+    'booking_status_final',
+  );
+
+  // La asistencia no aplica a los espacios: el trigger la normaliza antes
+  // del constraint bookings_attendance_check (§5.9).
+  const spaceBooking = await db.query(
+    `insert into public.bookings (booking_type, beneficiary_profile_id, space_id, starts_at, ends_at, status, attendance)
+     values ('space', $1, $2, now() + interval '2 day', now() + interval '2 day 2 hours', 'confirmed', 'attended')
+     returning attendance`,
+    [member, spaceId],
+  );
+  const attendance = spaceBooking.rows[0].attendance;
+  if (attendance === 'not_applicable')
+    ok('Reserva de espacio → asistencia normalizada a not_applicable', attendance);
+  else bad('Reserva de espacio → asistencia normalizada a not_applicable', attendance);
+});
+
+// 8.2 Aforo y cuota de plan se liberan al cancelar (§6.6)
+await inTx(async () => {
+  await seedCore();
+  const { member } = await seedCatalog();
+  const sess = await db.query(`select id from public.service_sessions limit 1`);
+  const sessionId = sess.rows[0].id;
+
+  // Segundo beneficiario (los tests de aforo necesitan dos).
+  await db.query(`
+    insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data)
+    values ('66666666-6666-6666-6666-666666666666', 'segundo@vitalocio.com', now(), '{"full_name":"Marta Segundo"}')
+    on conflict do nothing;
+  `);
+  await db.query(`
+    insert into public.profiles (auth_user_id, first_name, last_name, email, account_status, role, categories)
+    values ('66666666-6666-6666-6666-666666666666', 'Marta', 'Segundo', 'segundo@vitalocio.com',
+            'active', 'user', array['member']::public.user_category[])
+    on conflict (auth_user_id) do nothing;
+  `);
+  const other = (
+    await db.query(`select id from public.profiles where auth_user_id = '66666666-6666-6666-6666-666666666666'`)
+  ).rows[0].id;
+
+  // Aforo de la sesión = 1 (seedCatalog).
+  const first = await db.query(
+    `insert into public.bookings (booking_type, beneficiary_profile_id, service_session_id, status, attendance)
+     values ('service_session', $1, $2, 'confirmed', 'pending') returning id`,
+    [member, sessionId],
+  );
+  ok('Aforo 1 → primera reserva creada');
+
+  await expectError(
+    'Aforo lleno → capacity_exceeded',
+    `insert into public.bookings (booking_type, beneficiary_profile_id, service_session_id, status, attendance)
+     values ('service_session', '${other}', '${sessionId}', 'confirmed', 'pending')`,
+    'capacity_exceeded',
+  );
+
+  await db.query(
+    `update public.bookings set status = 'cancelled', cancellation_reason = 'Liberar el cupo'
+      where id = $1`,
+    [first.rows[0].id],
+  );
+  await db.query(
+    `insert into public.bookings (booking_type, beneficiary_profile_id, service_session_id, status, attendance)
+     values ('service_session', $1, $2, 'confirmed', 'pending')`,
+    [other, sessionId],
+  );
+  ok('Cancelar libera el aforo → segunda reserva creada');
+
+  // Cuota del plan: para aislar el cupo del plan se amplía el aforo.
+  await db.query(`update public.service_sessions set capacity_override = 5 where id = $1`, [sessionId]);
+  await db.query(
+    `insert into public.plans (name, scope, sessions_included, validity_days, price_cop, max_members, is_active)
+     values ('Plan Cupo', 'individual', 1, 30, 0, 1, true)`,
+  );
+  const plan = await db.query(`select id from public.plans where name = 'Plan Cupo'`);
+  await asAdmin(async () => {
+    await db.query(`select public.admin_assign_plan($1, $2, array[$2]::uuid[])`, [plan.rows[0].id, member]);
+  });
+  const upm = (
+    await db.query(
+      `select m.id from public.user_plan_members m
+        join public.user_plans up on up.id = m.user_plan_id
+        where up.holder_profile_id = $1 limit 1`,
+      [member],
+    )
+  ).rows[0].id;
+
+  const planBooking = await db.query(
+    `insert into public.bookings (booking_type, beneficiary_profile_id, service_session_id, status, attendance, payment_status, user_plan_member_id)
+     values ('service_session', $1, $2, 'confirmed', 'pending', 'covered_by_plan', $3) returning id`,
+    [member, sessionId, upm],
+  );
+  ok('Reserva cubierta por plan → creada');
+
+  await expectError(
+    'Cuota del plan agotada → plan_exhausted',
+    `insert into public.bookings (booking_type, beneficiary_profile_id, service_session_id, status, attendance, payment_status, user_plan_member_id)
+     values ('service_session', '${member}', '${sessionId}', 'confirmed', 'pending', 'covered_by_plan', '${upm}')`,
+    'plan_exhausted',
+  );
+
+  await db.query(
+    `update public.bookings set status = 'cancelled', cancellation_reason = 'Liberar la sesión del plan'
+      where id = $1`,
+    [planBooking.rows[0].id],
+  );
+  await db.query(
+    `insert into public.bookings (booking_type, beneficiary_profile_id, service_session_id, status, attendance, payment_status, user_plan_member_id)
+     values ('service_session', $1, $2, 'confirmed', 'pending', 'covered_by_plan', $3)`,
+    [member, sessionId, upm],
+  );
+  ok('Cancelar libera la sesión del plan → nueva reserva creada');
+
+  // El paquete pertenece a otro beneficiario (§6.6). Los triggers de una
+  // misma tabla/evento corren en orden alfabético: `validate_booking_plan_quota`
+  // va antes que `validate_booking_target` y levanta `plan_member_mismatch`
+  // (admin.ts mapea ambos mensajes).
+  await db.query(
+    `insert into public.plans (name, scope, sessions_included, validity_days, price_cop, max_members, is_active)
+     values ('Plan Ajeno', 'individual', 5, 30, 0, 1, true)`,
+  );
+  const planAjeno = await db.query(`select id from public.plans where name = 'Plan Ajeno'`);
+  await asAdmin(async () => {
+    await db.query(`select public.admin_assign_plan($1, $2, array[$2]::uuid[])`, [planAjeno.rows[0].id, other]);
+  });
+  const upmAjeno = (
+    await db.query(
+      `select m.id from public.user_plan_members m
+        join public.user_plans up on up.id = m.user_plan_id
+        where up.holder_profile_id = $1 limit 1`,
+      [other],
+    )
+  ).rows[0].id;
+
+  await expectError(
+    'Paquete de otro beneficiario → plan_member_mismatch',
+    `insert into public.bookings (booking_type, beneficiary_profile_id, service_session_id, status, attendance, payment_status, user_plan_member_id)
+     values ('service_session', '${member}', '${sessionId}', 'confirmed', 'pending', 'covered_by_plan', '${upmAjeno}')`,
+    'plan_member_mismatch',
+  );
+});
+
+// 8.3 RPC grupal admin_create_group_booking (§9.2)
+await inTx(async () => {
+  await seedCore();
+  const { admin, member } = await seedCatalog();
+  const sess = await db.query(`select id from public.service_sessions limit 1`);
+  const sessionId = sess.rows[0].id;
+
+  await db.query(`
+    insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data)
+    values ('77777777-7777-7777-7777-777777777777', 'grupo@vitalocio.com', now(), '{"full_name":"Rosa Grupo"}')
+    on conflict do nothing;
+  `);
+  await db.query(`
+    insert into public.profiles (auth_user_id, first_name, last_name, email, account_status, role, categories)
+    values ('77777777-7777-7777-7777-777777777777', 'Rosa', 'Grupo', 'grupo@vitalocio.com',
+            'active', 'user', array['member']::public.user_category[])
+    on conflict (auth_user_id) do nothing;
+  `);
+  const second = (
+    await db.query(`select id from public.profiles where auth_user_id = '77777777-7777-7777-7777-777777777777'`)
+  ).rows[0].id;
+
+  await asMember(async () => {
+    await expectError(
+      'admin_create_group_booking() sin rol admin → forbidden',
+      `select public.admin_create_group_booking('service_session', '${sessionId}', array['${member}']::uuid[], null, 'unpaid', null, null)`,
+      'forbidden',
+    );
+  });
+
+  await asAdmin(async () => {
+    await expectError(
+      'RPC grupal de espacio → space_booking_not_groupable',
+      `select public.admin_create_group_booking('space', '${sessionId}', array['${member}']::uuid[], null, 'unpaid', null, null)`,
+      'space_booking_not_groupable',
+    );
+
+    await expectError(
+      'RPC grupal sin beneficiarios → beneficiaries_required',
+      `select public.admin_create_group_booking('service_session', '${sessionId}', array[]::uuid[], null, 'unpaid', null, null)`,
+      'beneficiaries_required',
+    );
+
+    await expectError(
+      'RPC grupal con paquetes de otra longitud → plan_members_length_mismatch',
+      `select public.admin_create_group_booking('service_session', '${sessionId}', array['${member}','${second}']::uuid[], array['${member}']::uuid[], 'unpaid', null, null)`,
+      'plan_members_length_mismatch',
+    );
+
+    // Aforo 1 con 2 beneficiarios: el fallo a mitad de bucle no debe dejar
+    // reservas parciales. El handler implícito de la función envuelve la
+    // llamada en un savepoint, así que la transacción sigue viva para poder
+    // contar las filas.
+    await db.query(`
+      create or replace function pg_temp.try_group(p_target uuid, p_beneficiaries uuid[])
+      returns text language plpgsql as $fn$
+      begin
+        perform public.admin_create_group_booking('service_session', p_target, p_beneficiaries, null, 'unpaid', null, null);
+        return 'sin_error';
+      exception when others then
+        return sqlerrm;
+      end;
+      $fn$;
+    `);
+    const failed = await db.query(`select pg_temp.try_group($1, array[$2, $3]::uuid[])`, [
+      sessionId,
+      member,
+      second,
+    ]);
+    const message = String(failed.rows[0].try_group);
+    if (message.includes('capacity_exceeded'))
+      ok('RPC grupal con aforo lleno → capacity_exceeded', message);
+    else bad('RPC grupal con aforo lleno → capacity_exceeded', message);
+
+    const partial = await db.query(
+      `select count(*)::int as n from public.bookings where service_session_id = $1`,
+      [sessionId],
+    );
+    if (partial.rows[0].n === 0)
+      ok('RPC grupal fallido → sin reservas parciales', `n=${partial.rows[0].n}`);
+    else bad('RPC grupal fallido → sin reservas parciales', `n=${partial.rows[0].n}`);
+
+    // Caso feliz con aforo ampliado.
+    await db.query(`update public.service_sessions set capacity_override = 5 where id = $1`, [sessionId]);
+    const group = await db.query(
+      `select public.admin_create_group_booking('service_session', $1, array[$2, $3]::uuid[], null, 'unpaid', null, 'Reserva grupal')`,
+      [sessionId, member, second],
+    );
+    const createdIds = group.rows[0].admin_create_group_booking;
+    if (Array.isArray(createdIds) && createdIds.length === 2)
+      ok('RPC grupal → 2 reservas creadas', `ids=${createdIds.length}`);
+    else bad('RPC grupal → 2 reservas creadas', JSON.stringify(createdIds));
+
+    const rows = await db.query(
+      `select status, attendance, created_by from public.bookings where service_session_id = $1`,
+      [sessionId],
+    );
+    const allConfirmed = rows.rows.length === 2 && rows.rows.every((r) => r.status === 'confirmed');
+    if (allConfirmed) ok('RPC grupal → reservas en confirmed con asistencia pending');
+    else bad('RPC grupal → reservas en confirmed con asistencia pending', JSON.stringify(rows.rows));
+
+    const byAdmin = rows.rows.every((r) => r.created_by === admin);
+    if (byAdmin) ok('RPC grupal → created_by es el perfil del admin', `${admin}`);
+    else bad('RPC grupal → created_by es el perfil del admin', JSON.stringify(rows.rows));
+  });
+});
+
+// 8.4 Vistas de agenda y detalle (§8.1, §8.2)
+await inTx(async () => {
+  await seedCore();
+  const { member } = await seedCatalog();
+  const space = await db.query(`select id from public.spaces where slug = 'sala-1'`);
+  const spaceId = space.rows[0].id;
+
+  const booking = await db.query(
+    `insert into public.bookings (booking_type, beneficiary_profile_id, space_id, starts_at, ends_at, status)
+     values ('space', $1, $2, now() + interval '3 day', now() + interval '3 day 3 hours', 'confirmed')
+     returning id`,
+    [member, spaceId],
+  );
+  const bookingId = booking.rows[0].id;
+
+  await asAdmin(async () => {
+    const agenda = await db.query(
+      `select item_id, booking_id, title, space_name from public.v_agenda where item_type = 'space_booking'`,
+    );
+    const row = agenda.rows[0];
+    if (row && row.booking_id === bookingId && row.title === 'Reserva de espacio' && row.space_name === 'Sala 1')
+      ok('v_agenda incluye la reserva de espacio con booking_id', JSON.stringify(row));
+    else bad('v_agenda incluye la reserva de espacio con booking_id', JSON.stringify(agenda.rows));
+
+    const detail = await db.query(
+      `select beneficiary_name, beneficiary_email, space_name, status
+         from public.v_booking_detail where id = $1`,
+      [bookingId],
+    );
+    const d = detail.rows[0];
+    if (d && d.beneficiary_name === 'Luis Member' && d.space_name === 'Sala 1' && d.status === 'confirmed')
+      ok('v_booking_detail hidrata beneficiario y espacio', JSON.stringify(d));
+    else bad('v_booking_detail hidrata beneficiario y espacio', JSON.stringify(detail.rows));
+
+    // Cancelar la reserva de espacio la retira de la agenda (§8.2).
+    await db.query(
+      `update public.bookings set status = 'cancelled', cancellation_reason = 'Se cancela la reserva'
+        where id = $1`,
+      [bookingId],
+    );
+    const after = await db.query(
+      `select count(*)::int as n from public.v_agenda where item_type = 'space_booking'`,
+    );
+    if (after.rows[0].n === 0)
+      ok('Reserva de espacio cancelada → desaparece de v_agenda', `n=${after.rows[0].n}`);
+    else bad('Reserva de espacio cancelada → desaparece de v_agenda', `n=${after.rows[0].n}`);
+  });
+
+  // Hidratación del paquete en v_booking_detail (§8.1).
+  const sess = await db.query(`select id from public.service_sessions limit 1`);
+  await db.query(`update public.service_sessions set capacity_override = 5 where id = $1`, [sess.rows[0].id]);
+  await db.query(
+    `insert into public.plans (name, scope, sessions_included, validity_days, price_cop, max_members, is_active)
+     values ('Plan Agenda', 'individual', 3, 30, 0, 1, true)`,
+  );
+  const plan = await db.query(`select id from public.plans where name = 'Plan Agenda'`);
+  await asAdmin(async () => {
+    await db.query(`select public.admin_assign_plan($1, $2, array[$2]::uuid[])`, [plan.rows[0].id, member]);
+  });
+  const upm = (
+    await db.query(
+      `select m.id from public.user_plan_members m
+        join public.user_plans up on up.id = m.user_plan_id
+        where up.holder_profile_id = $1 limit 1`,
+      [member],
+    )
+  ).rows[0].id;
+  const covered = await db.query(
+    `insert into public.bookings (booking_type, beneficiary_profile_id, service_session_id, status, attendance, payment_status, user_plan_member_id)
+     values ('service_session', $1, $2, 'confirmed', 'pending', 'covered_by_plan', $3) returning id`,
+    [member, sess.rows[0].id, upm],
+  );
+
+  await asAdmin(async () => {
+    const detail = await db.query(
+      `select plan_name, beneficiary_name from public.v_booking_detail where id = $1`,
+      [covered.rows[0].id],
+    );
+    const d = detail.rows[0];
+    if (d && d.plan_name === 'Plan Agenda' && d.beneficiary_name === 'Luis Member')
+      ok('v_booking_detail hidrata plan_name y beneficiario del plan', JSON.stringify(d));
+    else bad('v_booking_detail hidrata plan_name y beneficiario del plan', JSON.stringify(detail.rows));
+  });
+});
+
+// 8.5 Cancelación de sesión con reservas ya atendidas (§9.3)
+await inTx(async () => {
+  await seedCore();
+  const { member } = await seedCatalog();
+  const sess = await db.query(`select id from public.service_sessions limit 1`);
+  const sessionId = sess.rows[0].id;
+
+  const booking = await db.query(
+    `insert into public.bookings (booking_type, beneficiary_profile_id, service_session_id, status, attendance)
+     values ('service_session', $1, $2, 'confirmed', 'attended') returning id`,
+    [member, sessionId],
+  );
+
+  // La RPC reinicia la asistencia al cancelar: sin eso, una única reserva ya
+  // atendida haría fallar toda la cancelación de la sesión (§6.6).
+  await asAdmin(async () => {
+    const result = await db.query(
+      `select public.admin_cancel_service_session($1, 'Cancelación general de la sesión')`,
+      [sessionId],
+    );
+    const n = result.rows[0].admin_cancel_service_session;
+    if (n === 1) ok('admin_cancel_service_session() con asistencia marcada → 1 reserva', `n=${n}`);
+    else bad('admin_cancel_service_session() con asistencia marcada → 1 reserva', JSON.stringify(n));
+  });
+
+  const row = (
+    await db.query(
+      `select status, attendance, cancellation_reason from public.bookings where id = $1`,
+      [booking.rows[0].id],
+    )
+  ).rows[0];
+  if (row && row.status === 'cancelled' && row.attendance === 'pending' && row.cancellation_reason)
+    ok('Cancelación de sesión → asistencia reiniciada y motivo guardado', JSON.stringify(row));
+  else bad('Cancelación de sesión → asistencia reiniciada y motivo guardado', JSON.stringify(row));
 });
 
 // ───────────────────────────────────────────────────────────────

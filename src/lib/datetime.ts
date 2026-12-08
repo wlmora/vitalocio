@@ -84,3 +84,53 @@ export function formatBogotaDateOnly(dateOnly: string): string {
 export function bogotaDate(now: Date = new Date()): string {
   return new Date(now.getTime() + BOGOTA_OFFSET_MS).toISOString().slice(0, 10);
 }
+
+/** Medianoche de Bogotá de una fecha civil (`YYYY-MM-DD`) como ISO UTC. */
+export function bogotaMidnightIso(dateOnly: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOnly)) return '';
+  return new Date(`${dateOnly}T05:00:00Z`).toISOString();
+}
+
+/**
+ * Lunes (en Bogotá) de la semana que contiene la fecha civil dada.
+ * Se calcula sobre la fecha como fecha (el día de la semana no cambia con
+ * el corrimiento horario, que además es fijo en Colombia).
+ */
+export function bogotaWeekStart(dateOnly: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOnly)) return dateOnly;
+  const day = new Date(`${dateOnly}T00:00:00Z`);
+  const backToMonday = (day.getUTCDay() + 6) % 7; // lunes = 0 … domingo = 6
+  return new Date(day.getTime() - backToMonday * 24 * 3600 * 1000)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/**
+ * Ventana por defecto de `/admin/agenda` (spec 02 §12.7): hoy en Bogotá y
+ * 30 días hacia adelante en vista lista; la semana actual (lunes a
+ * domingo) en vista semana. La comparten el SSR (`parseAgendaFilters`) y
+ * la isla para que el primer render no salte.
+ */
+export function agendaWindow(
+  view: 'list' | 'week',
+  now: Date = new Date(),
+): { from: string; to: string } {
+  const today = bogotaDate(now);
+  const days = view === 'week' ? 7 : 30;
+  const from = bogotaMidnightIso(view === 'week' ? bogotaWeekStart(today) : today);
+  return { from, to: new Date(new Date(from).getTime() + days * 24 * 3600 * 1000).toISOString() };
+}
+
+const timeFormatter = new Intl.DateTimeFormat('es-CO', {
+  timeZone: 'America/Bogota',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: true,
+});
+
+/** ISO UTC → hora en Bogotá (p. ej. `10:30 a. m.`). `—` si es inválido. */
+export function formatBogotaTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return timeFormatter.format(date);
+}

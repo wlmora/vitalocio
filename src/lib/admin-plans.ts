@@ -244,6 +244,28 @@ export async function listPlanAssignments(
   if (filters.scope) query = query.eq('scope', filters.scope);
   if (filters.effective) query = query.eq('effective_status', filters.effective);
 
+  // Paquetes donde esa persona es beneficiaria y aún tiene saldo (1B.9:
+  // el formulario de reserva en nombre de un tercero). `id` en la vista es
+  // `user_plans.id`, el mismo que referencian `user_plan_members`.
+  if (filters.memberId) {
+    const { data: memberships, error: membershipError } = await supabase
+      .from('user_plan_members')
+      .select('user_plan_id')
+      .eq('member_id', filters.memberId);
+
+    if (membershipError) throw mapPostgresError(membershipError);
+
+    const assignmentIds = (memberships ?? []).map((row) => row.user_plan_id);
+    if (assignmentIds.length === 0) {
+      return { items: [], page: filters.page, perPage: filters.perPage, total: 0 };
+    }
+
+    query = query
+      .in('id', assignmentIds)
+      .eq('effective_status', 'active')
+      .gt('sessions_remaining', 0);
+  }
+
   // Atajos de alerta (§11.1, §12.8): siempre sobre asignaciones efectivas.
   if (filters.alert === 'expiring') {
     const today = bogotaDate();
@@ -334,6 +356,7 @@ export function parsePlanAssignmentFilters(searchParams: URLSearchParams): PlanA
     scope: searchParams.get('scope') ?? undefined,
     effective: searchParams.get('effective') ?? undefined,
     alert: searchParams.get('alert') ?? undefined,
+    memberId: searchParams.get('memberId') ?? undefined,
     page: searchParams.get('page') ?? undefined,
     perPage: searchParams.get('perPage') ?? undefined,
   });

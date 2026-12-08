@@ -14,7 +14,8 @@ export const prerender = false;
  * `GET /api/admin/plan-assignments` — asignaciones con saldo y estado
  * efectivo desde `v_user_plan_usage` (spec 02 §12.5). Filtros: `q`
  * (titular/plan), `status`, `scope`, `effective`, `alert`
- * (`expiring`|`low`), `page`, `perPage`.
+ * (`expiring`|`low`), `memberId` (paquetes donde ese perfil es
+ * beneficiario, con saldo) y paginación.
  */
 export const GET: APIRoute = adminRoute(async (context) => {
   const filters = parsePlanAssignmentFilters(context.url.searchParams);

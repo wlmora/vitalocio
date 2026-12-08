@@ -7,9 +7,39 @@ import {
   requireUuid,
   toRelationDto,
 } from '../../../../../lib/admin';
+import type { UserRelationsDto } from '../../../../../lib/admin-contract';
 import { guardianRelationCreateSchema } from '../../../../../lib/schemas';
 
 export const prerender = false;
+
+/**
+ * `GET /api/admin/users/[id]/relations` — acudientes y pupilos del
+ * perfil en ambas direcciones (spec 02 §12.3, §11.3).
+ *
+ * Existe para que el formulario de reserva pueda mostrar los acudientes
+ * de un tercero/invitado en el momento en que se elige (la ficha
+ * `/admin/usuarios/[id]` se sigue sirviendo en SSR; ver la nota de esa
+ * página). La misma consulta que su SSR, con la misma proyección.
+ */
+export const GET: APIRoute = adminRoute(async (context) => {
+  const userId = requireUuid(context.params.id, 'Perfil no encontrado');
+
+  const { data, error } = await context.locals.supabase
+    .from('guardian_relations')
+    .select(RELATION_SELECT)
+    .or(`guardian_id.eq.${userId},member_id.eq.${userId}`)
+    .order('created_at', { ascending: true });
+
+  if (error) throw mapPostgresError(error);
+
+  const rows = data ?? [];
+  const relations: UserRelationsDto = {
+    asGuardian: rows.filter((row) => row.guardian_id === userId).map(toRelationDto),
+    asMember: rows.filter((row) => row.member_id === userId).map(toRelationDto),
+  };
+
+  return apiSuccess(relations);
+});
 
 /**
  * `POST /api/admin/users/[id]/relations` — crea un vínculo

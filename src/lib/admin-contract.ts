@@ -28,6 +28,9 @@ export type SpaceStatus = Enums['space_status'];
 export type PlanScope = Enums['plan_scope'];
 export type CampaignStatus = Enums['campaign_status'];
 export type ActivityStatus = Enums['activity_status'];
+export type BookingType = Enums['booking_type'];
+export type AttendanceStatus = Enums['attendance_status'];
+export type PaymentStatus = Enums['payment_status'];
 
 /**
  * Estado efectivo de una asignación (spec 02 §8.3, `v_user_plan_usage`):
@@ -354,6 +357,95 @@ export interface CampaignActivityListDto {
   items: CampaignActivityDto[];
 }
 
+/* ------------------------ Reservas y agenda (1B.9) -------------------- */
+
+/**
+ * Reserva con destino y beneficiario resueltos desde `v_booking_detail`
+ * (spec 02 §8.1, §12.7): `startsAt`/`endsAt` son los de la sesión, la
+ * actividad o la franja del alquiler, según `bookingType`.
+ */
+export interface BookingDto {
+  id: string;
+  bookingType: BookingType;
+  status: BookingStatus;
+  attendance: AttendanceStatus;
+  paymentStatus: PaymentStatus;
+  paymentAmountCop: number | null;
+  notes: string | null;
+  cancellationReason: string | null;
+  rescheduleCount: number;
+  /** Beneficiario: un `member` o un invitado `unclaimed` (tercero). */
+  beneficiaryId: string;
+  beneficiaryName: string;
+  beneficiaryEmail: string | null;
+  serviceId: string | null;
+  serviceTitle: string | null;
+  serviceSessionId: string | null;
+  sessionStartsAt: string | null;
+  sessionEndsAt: string | null;
+  campaignActivityId: string | null;
+  activityTitle: string | null;
+  activityStartsAt: string | null;
+  activityEndsAt: string | null;
+  campaignId: string | null;
+  campaignName: string | null;
+  spaceId: string | null;
+  spaceName: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  userPlanId: string | null;
+  planName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Respuesta paginada estándar (spec 02 §12.1). */
+export interface BookingListDto {
+  items: BookingDto[];
+  page: number;
+  perPage: number;
+  total: number;
+}
+
+/** Fila de `v_agenda` (§8.2): un elemento del calendario operativo. */
+export type AgendaItemType = 'service_session' | 'campaign_activity' | 'space_booking';
+
+export interface AgendaItemDto {
+  itemType: AgendaItemType;
+  itemId: string;
+  startsAt: string;
+  endsAt: string;
+  /** Estado como texto de la vista (sesión, actividad o reserva). */
+  status: string;
+  title: string;
+  spaceName: string | null;
+  spaceId: string | null;
+  /** Presente en las sesiones: es el id que acepta la reserva. */
+  serviceSessionId: string | null;
+  campaignActivityId: string | null;
+  bookingId: string | null;
+}
+
+/** Agenda de un rango, ordenada por inicio (spec 02 §12.7). */
+export interface AgendaListDto {
+  items: AgendaItemDto[];
+  from: string;
+  to: string;
+}
+
+/** Modo de render de la agenda (§12.7): lista agrupada o semana. */
+export type AgendaView = 'list' | 'week';
+
+/**
+ * Rango efectivo de `GET /api/admin/agenda` con los defaults ya
+ * aplicados (hoy en Bogotá + ventana según la vista, §11.7).
+ */
+export interface AgendaRangeDto {
+  from: string;
+  to: string;
+  view: AgendaView;
+}
+
 /* ------------------------------- Etiquetas ------------------------------- */
 
 export const USER_CATEGORY_LABELS: Record<UserCategory, string> = {
@@ -416,6 +508,78 @@ export const BOOKING_STATUS_TONES: Record<
   cancelled: 'neutral',
   completed: 'info',
   no_show: 'danger',
+};
+
+export const BOOKING_TYPE_LABELS: Record<BookingType, string> = {
+  service_session: 'Sesión de servicio',
+  space: 'Reserva de espacio',
+  campaign_activity: 'Actividad de campaña',
+};
+
+export const BOOKING_TYPE_TONES: Record<
+  BookingType,
+  'neutral' | 'info' | 'success' | 'warning' | 'danger'
+> = {
+  service_session: 'info',
+  space: 'success',
+  campaign_activity: 'neutral',
+};
+
+export const ATTENDANCE_STATUS_LABELS: Record<AttendanceStatus, string> = {
+  pending: 'Asistencia pendiente',
+  attended: 'Asistió',
+  late: 'Llegó tarde',
+  absent: 'No asistió',
+  excused: 'Justificada',
+  not_applicable: 'No aplica',
+};
+
+export const ATTENDANCE_STATUS_TONES: Record<
+  AttendanceStatus,
+  'neutral' | 'info' | 'success' | 'warning' | 'danger'
+> = {
+  pending: 'warning',
+  attended: 'success',
+  late: 'warning',
+  absent: 'danger',
+  excused: 'info',
+  not_applicable: 'neutral',
+};
+
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  unpaid: 'Sin pagar',
+  partial: 'Pago parcial',
+  paid: 'Pagado',
+  covered_by_plan: 'Cubierto por paquete',
+  refunded: 'Reembolsado',
+  waived: 'Exento',
+};
+
+export const PAYMENT_STATUS_TONES: Record<
+  PaymentStatus,
+  'neutral' | 'info' | 'success' | 'warning' | 'danger'
+> = {
+  unpaid: 'warning',
+  partial: 'info',
+  paid: 'success',
+  covered_by_plan: 'success',
+  refunded: 'neutral',
+  waived: 'neutral',
+};
+
+export const AGENDA_ITEM_LABELS: Record<AgendaItemType, string> = {
+  service_session: 'Sesión',
+  campaign_activity: 'Actividad',
+  space_booking: 'Espacio',
+};
+
+export const AGENDA_ITEM_TONES: Record<
+  AgendaItemType,
+  'neutral' | 'info' | 'success' | 'warning' | 'danger'
+> = {
+  service_session: 'info',
+  campaign_activity: 'neutral',
+  space_booking: 'success',
 };
 
 export const PLAN_STATUS_LABELS: Record<UserPlanStatus, string> = {

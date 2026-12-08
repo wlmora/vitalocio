@@ -21,8 +21,8 @@ import { profileFiltersSchema, uuidSchema } from './schemas';
  *   (§12.1: `23505 → conflict`, `23514 → validation_error`,
  *   `23503 → validation_error`, `42501 → forbidden`, `P0001 → invalid_transition`,
  *   `23P01 → space_time_conflict`) con mensajes en español; con casos de
- *   dominio adicionales de perfiles, portafolio, sesiones, planes y
- *   campañas.
+ *   dominio adicionales de perfiles, portafolio, sesiones, planes,
+ *   campañas y reservas.
  * - Mappers fila → DTO camelCase y `listProfiles()`, compartidos entre el
  *   endpoint `GET` y el SSR de `/admin/usuarios`. El portafolio y los
  *   espacios tienen sus select/mappers/listados en `admin-portfolio.ts`.
@@ -110,6 +110,7 @@ interface DomainRule {
     | 'forbidden'
     | 'not_found'
     | 'space_time_conflict'
+    | 'capacity_exceeded'
     | 'plan_exhausted'
     | 'plan_max_members_exceeded';
   message: string;
@@ -138,6 +139,15 @@ function ruleFor(error: PostgrestError): DomainRule {
       }
       if (message.includes('user_plan_members_unique')) {
         return { code: 'conflict', message: 'Ese beneficiario ya hace parte del paquete' };
+      }
+      if (message.includes('bookings_unique_active_session_idx')) {
+        return { code: 'conflict', message: 'Ese beneficiario ya está inscrito en esa sesión' };
+      }
+      if (message.includes('bookings_unique_active_activity_idx')) {
+        return {
+          code: 'conflict',
+          message: 'Ese beneficiario ya está inscrito en esa actividad',
+        };
       }
       return { code: 'conflict', message: 'Ya existe un registro con esos datos' };
 
@@ -245,6 +255,154 @@ function ruleFor(error: PostgrestError): DomainRule {
           fields: { locationText: ['Indica un espacio o una ubicación'] },
         };
       }
+      if (message.includes('booking_beneficiary_suspended')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { beneficiaryProfileId: ['La cuenta del beneficiario está suspendida'] },
+        };
+      }
+      if (message.includes('booking_beneficiary_not_member')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { beneficiaryProfileId: ['El beneficiario debe tener la categoría de beneficiario'] },
+        };
+      }
+      if (message.includes('booking_session_not_schedulable')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { serviceSessionId: ['La sesión ya no admite reservas'] },
+        };
+      }
+      if (message.includes('booking_activity_not_schedulable')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { campaignActivityId: ['La actividad ya no admite reservas'] },
+        };
+      }
+      if (message.includes('session_not_schedulable')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { serviceSessionId: ['La sesión ya no admite reservas'] },
+        };
+      }
+      if (message.includes('activity_not_schedulable')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { campaignActivityId: ['La actividad ya no admite reservas'] },
+        };
+      }
+      if (message.includes('booking_space_not_available')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { spaceId: ['El espacio no está disponible para reservar'] },
+        };
+      }
+      if (message.includes('booking_space_min_duration')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { endsAt: ['La reserva no alcanza la duración mínima del espacio'] },
+        };
+      }
+      if (message.includes('plan_not_applicable_to_space')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { paymentStatus: ['Un paquete prepagado no cubre reservas de espacio'] },
+        };
+      }
+      if (message.includes('booking_plan_member_mismatch')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { userPlanMemberId: ['Ese paquete no corresponde al beneficiario'] },
+        };
+      }
+      // `validate_plan_quota` (§6.6) usa estos dos sin el prefijo `booking_`.
+      if (message.includes('plan_member_mismatch')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { userPlanMemberId: ['Ese paquete no corresponde al beneficiario'] },
+        };
+      }
+      if (message.includes('capacity_exceeded')) {
+        return { code: 'capacity_exceeded', message: 'La sesión ya alcanzó su aforo' };
+      }
+      if (message.includes('attendance_requires_confirmed_booking')) {
+        return {
+          code: 'invalid_transition',
+          message: 'Confirma la reserva antes de registrar la asistencia',
+        };
+      }
+      if (message.includes('booking_status_final')) {
+        return {
+          code: 'invalid_transition',
+          message: 'Esta reserva ya está cerrada y no admite más cambios',
+        };
+      }
+      if (message.includes('booking_status_invalid_transition')) {
+        return { code: 'invalid_transition', message: 'Ese cambio de estado no está permitido' };
+      }
+      if (message.includes('space_booking_not_groupable')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { bookingType: ['Una reserva de espacio no puede crearse en grupo'] },
+        };
+      }
+      if (message.includes('beneficiaries_required')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { beneficiaryProfileIds: ['Indica al menos un beneficiario'] },
+        };
+      }
+      if (message.includes('plan_members_length_mismatch')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { userPlanMemberIds: ['Debe haber un paquete por beneficiario'] },
+        };
+      }
+      if (message.includes('bookings_space_time_check')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { endsAt: ['La duración debe estar entre 15 minutos y 7 días'] },
+        };
+      }
+      if (message.includes('bookings_attendance_check')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { attendance: ['La asistencia no aplica a las reservas de espacio'] },
+        };
+      }
+      if (message.includes('bookings_plan_check')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { userPlanMemberId: ['Para pagar con paquete, indica el paquete del beneficiario'] },
+        };
+      }
+      if (message.includes('bookings_cancellation_check')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { cancellationReason: ['Cancela indicando un motivo'] },
+        };
+      }
+      if (message.includes('bookings_target_check')) {
+        return { code: 'validation_error', message: 'Revisa los datos de la reserva' };
+      }
       if (message.includes('cancellation_reason_required')) {
         return {
           code: 'validation_error',
@@ -334,6 +492,37 @@ function ruleFor(error: PostgrestError): DomainRule {
           code: 'conflict',
           message:
             'Ese beneficiario ya tiene reservas asociadas: conserva el historial o cancela la asignación completa.',
+        };
+      }
+      if (message.includes('booking_session_not_found')) {
+        return { code: 'not_found', message: 'La sesión indicada no existe' };
+      }
+      if (message.includes('booking_beneficiary_not_found')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { beneficiaryProfileId: ['El beneficiario indicado no existe'] },
+        };
+      }
+      if (message.includes('booking_space_not_found')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { spaceId: ['El espacio indicado no existe'] },
+        };
+      }
+      if (message.includes('booking_activity_not_found')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { campaignActivityId: ['La actividad indicada no existe'] },
+        };
+      }
+      if (message.includes('plan_member_not_found')) {
+        return {
+          code: 'validation_error',
+          message: 'Revisa los datos enviados',
+          fields: { userPlanMemberId: ['La asignación del paquete no existe'] },
         };
       }
       if (message.includes('session_not_found')) {
