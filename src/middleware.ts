@@ -26,7 +26,13 @@ const SECURITY_HEADERS = {
 } as const;
 
 function isPrivate(pathname: string): boolean {
-  return pathname === '/acceso' || PRIVATE_PREFIXES.some((p) => pathname.startsWith(p));
+  // `/403` es una página de estado privada: aunque no requiere sesión, debe
+  // salir con `Cache-Control: private, no-store` y las cabeceras de seguridad.
+  return (
+    pathname === '/acceso' ||
+    pathname === '/403' ||
+    PRIVATE_PREFIXES.some((p) => pathname.startsWith(p))
+  );
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {

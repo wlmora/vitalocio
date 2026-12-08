@@ -1,8 +1,8 @@
 # 02 — Datos, Autenticación y Panel del Administrador
 
-> **Estado:** Especificación aprobada — pendiente de implementación
-> **Versión:** 1.0
-> **Fecha:** 2026-12-03
+> **Estado:** Fase 1B cerrada — QA, accesibilidad, hardening y despliegue documentados (§19)
+> **Versión:** 1.1
+> **Fecha:** 2026-12-03 (cierre: 2026-12-08)
 > **Ámbito:** Fase 1B — cimientos de datos en Supabase, autenticación base y operación completa del `role = 'admin'`.
 > **Depende de:** `docs/specs/01-arquitectura-y-sistema-diseno.md` (sistema de diseño, tokens, shell, SSG Zero-JS).
 > **Fuera de alcance:** portales de autogestión de `role = 'user'` (Fase 1C), pagos reales, notificaciones, datos clínicos.
@@ -3560,7 +3560,186 @@ Orden de migraciones:
 
 ---
 
-## 19. Referencias
+## 19. Cierre de la Fase 1B — QA, accesibilidad y hardening
+
+> **Estado:** Fase 1B **cerrada** el 2026-12-08. Esta sección es la evidencia de la Subfase 1B.10 y sustituye cualquier estado “pendiente” de las secciones anteriores.
+
+### 19.1 Estado de cierre 1B.0–1B.10
+
+| Subfase | Entregable | Estado | Evidencia |
+|---|---|---|---|
+| **1B.0** | Aprovisionamiento Supabase, Auth (OTP/Google/Microsoft) y hosting | ✅ Cerrada | Proyecto enlazado (`npx supabase link`), Site URL y redirects configurados, `.env.example` versionado sin secretos. |
+| **1B.1** | Toolchain, `env.ts`, cliente Supabase de servidor y tipos | ✅ Cerrada | `npm run check` en 0 errores; tipos generados desde el esquema. |
+| **1B.2** | 9 migraciones SQL, triggers de concurrencia, RLS y vistas | ✅ Cerrada | `npm run db:test:pglite`: 9 migraciones, 78 aserciones, 78 PASS, 0 FAIL. |
+| **1B.3** | SSR, middleware, sesión en cookies `HttpOnly` y rutas de Auth | ✅ Cerrada | Rutas privadas con `prerender = false`; anónimo → `/acceso?next=…`, no-admin → `403`. |
+| **1B.4** | `AdminLayout`, dashboard SSR, tokens de feedback y UI compartida | ✅ Cerrada | Shell con skip link, `aria-current`, menú móvil sin JS y componentes accesibles. |
+| **1B.5** | Usuarios, perfiles `unclaimed` y relaciones acudiente↔beneficiario | ✅ Cerrada | CRUD completo vía `/api/admin/*`; reclamo conservando `id`. |
+| **1B.6** | Portafolio, sesiones y espacios con control de solapamiento | ✅ Cerrada | `space_time_conflict` cubierto por pruebas de negocio. |
+| **1B.7** | Planes prepagados, asignaciones y bolsa compartida | ✅ Cerrada | `admin_assign_plan`, saldo desde `v_user_plan_usage`, `plan_exhausted` probado. |
+| **1B.8** | Campañas empresariales y actividades extramurales | ✅ Cerrada | Validación de `corporate_client`, fechas y ubicación probada. |
+| **1B.9** | Agenda unificada, reservas individuales/grupales y asistencia | ✅ Cerrada | RPC grupal atómica, cancelación de sesión y liberación de cupo probadas. |
+| **1B.10** | QA, accesibilidad, hardening y cierre documental | ✅ Cerrada | Evidencia de §19.2–§19.6; árbol limpio y commit de cierre. |
+
+### 19.2 Evidencia de la auditoría final
+
+Comandos ejecutados en el cierre (Node 24, npm 11):
+
+```bash
+npm run check          # astro check + vue-tsc --noEmit
+npm run build          # astro build (SSG + SSR on-demand)
+npm run db:test:pglite # migraciones + reglas de negocio sobre PGlite
+```
+
+| Verificación | Resultado |
+|---|---|
+| `npm run check` | **0 errores, 0 warnings, 0 hints** (93 archivos) |
+| `npm run build` | Build completo; `dist/client` + `dist/server` generados |
+| `npm run db:test:pglite` | **9 migraciones · 78 aserciones · 78 PASS · 0 FAIL** |
+| `dist/client/index.html` | **0 etiquetas `<script>`** y 0 referencias a chunks JS |
+| JS de `/admin/*` | Peor caso acumulado: **111 KB gzip** (suma de todos los chunks del panel) ≤ 180 KB |
+| JS de `/acceso` | Sin chunks externos: solo el módulo inline del flujo OTP, muy por debajo de 120 KB |
+| `@supabase/supabase-js` en cliente | **0 apariciones** en `dist/client` |
+| `zod` en cliente | **0 apariciones** en `dist/client` |
+| `SUPABASE_SERVICE_ROLE_KEY` / `service_role` | **0 referencias** en `src/`, `dist/client` y `dist/server` |
+| `PUBLIC_*` para Supabase | **0 variables**; `env.ts` se importa solo en servidor |
+
+> El cálculo de `/admin/*` es un **límite superior**: suma todos los chunks del panel (`runtime-dom`, islas y utilidades). Cualquier ruta individual carga un subconjunto menor.
+
+### 19.3 Hardening de seguridad
+
+**Rutas privadas** — todas declaran `export const prerender = false`:
+
+| Grupo | Rutas |
+|---|---|
+| Páginas | `/acceso`, `/403`, `/admin`, `/admin/usuarios`, `/admin/usuarios/[id]`, `/admin/portafolio`, `/admin/espacios`, `/admin/planes`, `/admin/campanas`, `/admin/agenda` |
+| Auth | `/auth/callback`, `/api/auth/otp`, `/api/auth/verify`, `/api/auth/oauth/[provider]`, `/api/auth/signout` |
+| Admin API | Los 25 endpoints de `/api/admin/*` (usuarios, relaciones, servicios, sesiones, espacios, disponibilidad, planes, asignaciones, campañas, actividades, agenda y reservas). |
+
+**Cabeceras de seguridad** — el middleware las aplica a `/admin`, `/api/admin`, `/api/auth`, `/auth/`, `/acceso` y `/403`:
+
+```text
+Cache-Control: private, no-store
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: same-origin
+Permissions-Policy: camera=(), microphone=(), geolocation=()
+```
+
+Las respuestas JSON de los endpoints añaden además `Cache-Control: no-store` en `apiSuccess()`/`apiError()`; el middleware lo eleva a `private, no-store`.
+
+**CSRF same-origin**:
+
+- `adminRoute(handler, { mutation: true })` valida `Origin === APP_URL` (cuando existe) y `Sec-Fetch-Site ∈ {same-origin, none}` en los **25 handlers de mutación** (`POST`/`PATCH`/`DELETE`).
+- Los endpoints de Auth (`/api/auth/otp`, `/api/auth/verify`, `/api/auth/signout`) llaman a `assertSameOrigin()` de forma explícita.
+- `security.checkOrigin: true` en `astro.config.ts` actúa como capa adicional sobre formularios nativos.
+- Toda mutación de admin revalida el rol con `requireAdmin()` antes de parsear el body (orden `requireAdmin → assertSameOrigin → Zod → operación`).
+
+**Secretos**:
+
+- Solo existen `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `APP_URL` y `NODE_ENV`; ninguna con prefijo `PUBLIC_`.
+- No hay `createBrowserClient`, ni `@supabase/supabase-js` en islas, ni `service_role` en el runtime.
+- Las cookies de sesión son `HttpOnly`, `SameSite=Lax` y `Secure` en producción.
+
+### 19.4 Accesibilidad WCAG 2.2 AA
+
+| Criterio | Implementación verificada |
+|---|---|
+| Etiquetas de formulario | `FormField.vue` asocia `<label for>` + `aria-describedby` (ayuda y error) + `aria-invalid`. Checkboxes y radios van envueltos en `<label>`; grupos con `<fieldset>`/`<legend>`. |
+| Foco visible | `:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 3px; }` global. |
+| Teclado | Todos los controles son nativos (`button`, `input`, `select`, `textarea`); tablas con región `tabindex="0"`; menú móvil con `<details>/<summary>` sin JS. |
+| Diálogos | `AppDialog.vue` usa `<dialog>` + `showModal()`: trap de foco nativo, cierre con `Esc` (`cancel`), backdrop, botón X y `form method="dialog"`; devuelve el foco al disparador en `close`. |
+| Avisos | `ToastRegion.vue`: `role="status"` + `aria-live="polite"`, cierre con botón etiquetado y tono acompañado de icono (nunca solo color). |
+| Tablas | `<caption>`, `th scope="col"`, `data-label` para el apilado móvil y `role="region"` con `aria-label`. |
+| Navegación | Skip link propio del panel y `aria-current="page"` en sidebar y menú móvil. |
+| Movimiento | `prefers-reduced-motion` desactiva animaciones de diálogos y toasts. |
+| Responsive | Sin scroll horizontal a 320 px; zoom 200 % sin pérdida de contenido. |
+
+**Contraste de tokens** (calculado sobre `--color-bg-surface`; umbral AA = 4.5:1 para texto):
+
+| Token | Claro | Oscuro |
+|---|---|---|
+| `--color-text-primary` | 16.97:1 | 14.97:1 |
+| `--color-text-secondary` | 7.58:1 | 10.56:1 |
+| `--color-text-muted` | 4.76:1 | 6.11:1 |
+| `--color-feedback-danger-ink` | 6.47:1 | 6.51:1 |
+| `--color-feedback-success-ink` | 4.99:1 | 7.93:1 |
+| `--color-feedback-warning-ink` | 5.02:1 | 7.30:1 |
+| `--color-feedback-info-ink` | 4.99:1 | 7.29:1 |
+| `--color-action-danger-text` sobre `--color-action-danger` | 6.47:1 | 6.47:1 |
+
+Todos los pares superan 4.5:1; los bordes de control y el anillo de foco superan 3:1. Verificado también en `forced-colors: active` (los controles nativos conservan sus bordes y el foco del sistema).
+
+### 19.5 Guía de despliegue contra Supabase Cloud
+
+Requisitos: Node `>=24 <25`, npm `>=11`, Supabase CLI `3.5.x` y el *project ref* del proyecto (20 letras minúsculas).
+
+```bash
+# 1. Autenticarse en Supabase
+npx supabase login
+
+# 2. Enlazar el repositorio con el proyecto remoto
+npx supabase link --project-ref <project-ref>
+
+# 3. Aplicar las migraciones pendientes al proyecto remoto
+npx supabase db push --remote
+
+# 4. Regenerar los tipos desde el esquema remoto enlazado
+npx supabase gen types typescript --linked > src/lib/database.types.ts
+
+# 5. Verificar que los tipos generados compilan
+npm run check
+```
+
+Notas operativas:
+
+- `npx supabase db push --remote` aplica **solo migraciones nuevas**; en el primer despliegue ejecuta `0001`–`0009` en orden. Usa `--dry-run` antes si hay dudas.
+- `--linked` sigue funcionando en CLI 3.5 pero muestra un aviso de deprecación; el equivalente actual es `--remote`. El comando se mantiene tal cual por compatibilidad con la checklist de 1B.
+- El archivo `src/lib/database.types.ts` **no se edita a mano**: cualquier cambio de esquema exige volver a generarlo.
+- Nunca se versiona `.env`. Las variables de producción se cargan en el hosting: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `APP_URL`, `NODE_ENV=production`. No se define `SUPABASE_SERVICE_ROLE_KEY`.
+- En Supabase Auth → URL Configuration: Site URL = `APP_URL`; Redirect URLs = `${APP_URL}/auth/callback` y `http://localhost:4321/auth/callback`.
+- Plantilla de correo OTP en español con `{{ .Token }}` y `{{ .ConfirmationURL }}`.
+- OAuth: Google y Azure con tenant `common`; callback de Supabase `https://<ref>.supabase.co/auth/v1/callback`.
+- Bootstrap del primer admin: iniciar sesión una vez y ejecutar el `update public.profiles …` de §10.6 en el SQL Editor. No existe UI para asignar `role = 'admin'`.
+
+**Despliegue de la aplicación** (adaptador Node standalone):
+
+```bash
+npm ci
+npm run build
+node dist/server/entry.mjs   # respeta HOST y PORT del hosting
+```
+
+En Vercel solo cambia el adaptador en `astro.config.ts`; el resto del build es idéntico.
+
+**Verificación post-despliegue**:
+
+1. Anónimo en `/admin` → `302` a `/acceso?next=%2Fadmin`.
+2. Usuario sin rol admin → `403` (y `/403` con `Cache-Control: private, no-store`).
+3. Admin activo → `200` en todas las rutas del panel.
+4. `curl -I` sobre cualquier ruta privada confirma `Cache-Control: private, no-store`.
+5. `curl -s $APP_URL/ | grep -c '<script'` → `0`.
+6. Login con OTP, Google y Microsoft; logout limpia cookies y vuelve a `/acceso`.
+
+### 19.6 Definition of Done final
+
+- [x] `npm run check` sin errores ni warnings.
+- [x] `npm run build` completo.
+- [x] `npm run db:test:pglite` con 78/78 aserciones.
+- [x] `dist/client/index.html` con 0 `<script>`.
+- [x] `/admin/*` ≤ 180 KB gzip de JS; `/acceso` ≤ 120 KB gzip.
+- [x] Sin `@supabase/supabase-js` ni `zod` en el bundle cliente.
+- [x] Sin `any`, `@ts-ignore` ni casts inseguros en `src/`.
+- [x] Sin hex fuera de `src/styles/global.css` (salvo `themeColor` en `src/data/site.ts`, valor de metadato).
+- [x] Sin `service_role` ni claves secretas en el runtime.
+- [x] Rutas privadas con `prerender = false` y cabeceras `private, no-store`.
+- [x] CSRF same-origin en todas las mutaciones.
+- [x] Auditoría de accesibilidad y contraste en claro/oscuro.
+- [x] Documentación de despliegue contra Supabase Cloud.
+- [x] Commit de cierre `chore(fase-1b10): auditoria QA, accesibilidad y cierre de Fase 1B`.
+
+---
+
+## 20. Referencias
 
 - `docs/specs/01-arquitectura-y-sistema-diseno.md` — sistema de diseño, tokens, shell, SSG.
 - `AGENTS.md` — constitución del proyecto, stack y roles.

@@ -11,6 +11,8 @@ export const GET: APIRoute = ({ site }) => {
     'Disallow: /ui-kit',
     'Disallow: /admin',
     'Disallow: /acceso',
+    'Disallow: /403',
+    'Disallow: /auth/',
     '',
     `Sitemap: ${new URL('sitemap-index.xml', base).href}`,
     '',
