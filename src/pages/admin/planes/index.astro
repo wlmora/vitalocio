@@ -29,21 +29,16 @@ const planFilters = parsePlanPageFilters(Astro.url.searchParams);
 const assignmentFilters = parsePlanAssignmentFilters(Astro.url.searchParams);
 const supabase = Astro.locals.supabase;
 
-let initialPlans = null;
-try {
-  initialPlans = await listPlans(supabase, planFilters);
-} catch (error) {
-  console.warn('[admin/planes] catálogo SSR no disponible:', error);
-}
-
-let initialAssignments = null;
-try {
-  initialAssignments = await listPlanAssignments(supabase, assignmentFilters);
-} catch (error) {
-  console.warn('[admin/planes] asignaciones SSR no disponibles:', error);
-}
-
-const [serviceRows, planRows] = await Promise.all([
+// Catálogo, asignaciones y selectores son independientes: una sola ola.
+const [initialPlans, initialAssignments, serviceRows, planRows] = await Promise.all([
+  listPlans(supabase, planFilters).catch((error) => {
+    console.warn('[admin/planes] catálogo SSR no disponible:', error);
+    return null;
+  }),
+  listPlanAssignments(supabase, assignmentFilters).catch((error) => {
+    console.warn('[admin/planes] asignaciones SSR no disponibles:', error);
+    return null;
+  }),
   supabase.from('services').select('id, title').order('title', { ascending: true }).limit(100),
   supabase
     .from('plans')

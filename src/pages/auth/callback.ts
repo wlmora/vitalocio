@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { toSessionProfile, writeSessionProfile } from '../../lib/profile-cache';
 import { LOGIN_PATH, sanitizeNext } from '../../lib/urls';
 
 export const prerender = false;
@@ -41,6 +42,11 @@ export const GET: APIRoute = async (context) => {
 
   const { data: profile, error: profileError } = await context.locals.supabase.rpc('ensure_profile');
   if (profileError) console.warn('[auth/callback] ensure_profile:', profileError.message);
+
+  // La siguiente navegación a `/admin` reutiliza la caché firmada.
+  if (profile?.auth_user_id) {
+    writeSessionProfile(context.cookies, profile.auth_user_id, toSessionProfile(profile));
+  }
 
   const isAdmin = profile?.role === 'admin' && profile?.account_status === 'active';
   if (!isAdmin && next.startsWith('/admin')) {

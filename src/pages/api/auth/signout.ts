@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { apiRoute, apiSuccess, assertSameOrigin } from '../../../lib/api';
+import { clearSessionProfile } from '../../../lib/profile-cache';
 
 export const prerender = false;
 
@@ -16,6 +17,9 @@ export const POST: APIRoute = apiRoute(async (context) => {
 
   const { error } = await context.locals.supabase.auth.signOut();
   if (error) console.warn('[auth/signout]', error.message);
+
+  // La caché de perfil se descarta de inmediato al cerrar sesión.
+  clearSessionProfile(context.cookies);
 
   return apiSuccess({ redirectTo: '/acceso' });
 });

@@ -15,19 +15,16 @@ import type { NameOption, SpaceListDto } from '../../../lib/admin-contract';
 export const prerender = false;
 
 const filters = parseSpaceFilters(Astro.url.searchParams);
+const supabase = Astro.locals.supabase;
 
-let initial: SpaceListDto | null = null;
-try {
-  initial = await listSpaces(Astro.locals.supabase, filters);
-} catch (error) {
-  console.warn('[admin/espacios] listado SSR no disponible:', error);
-}
-
-const optionRows = await Astro.locals.supabase
-  .from('spaces')
-  .select('id, name')
-  .order('name', { ascending: true })
-  .limit(100);
+// Listado y selector de disponibilidad en paralelo.
+const [initial, optionRows] = await Promise.all([
+  listSpaces(supabase, filters).catch((error): SpaceListDto | null => {
+    console.warn('[admin/espacios] listado SSR no disponible:', error);
+    return null;
+  }),
+  supabase.from('spaces').select('id, name').order('name', { ascending: true }).limit(100),
+]);
 if (optionRows.error) console.warn('[admin/espacios] opciones:', optionRows.error.message);
 
 const options: NameOption[] = (optionRows.data ?? []).map((row) => ({

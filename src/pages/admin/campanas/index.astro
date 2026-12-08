@@ -21,14 +21,12 @@ export const prerender = false;
 const filters = parseCampaignPageFilters(Astro.url.searchParams);
 const supabase = Astro.locals.supabase;
 
-let initial: CampaignListDto | null = null;
-try {
-  initial = await listCampaigns(supabase, filters);
-} catch (error) {
-  console.warn('[admin/campanas] SSR de campañas no disponible:', error);
-}
-
-const [spaceRows, serviceRows, campaignRows] = await Promise.all([
+// El catálogo y los selectores son independientes: una sola ola.
+const [initial, spaceRows, serviceRows, campaignRows] = await Promise.all([
+  listCampaigns(supabase, filters).catch((error): CampaignListDto | null => {
+    console.warn('[admin/campanas] SSR de campañas no disponible:', error);
+    return null;
+  }),
   supabase.from('spaces').select('id, name').order('name', { ascending: true }).limit(100),
   supabase.from('services').select('id, title').order('title', { ascending: true }).limit(100),
   supabase

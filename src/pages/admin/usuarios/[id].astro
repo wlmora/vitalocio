@@ -45,36 +45,15 @@ const notFound = () =>
     headers: { 'Content-Type': 'text/plain; charset=utf-8' },
   });
 
-const { data: row, error: profileError } = await supabase
-  .from('profiles')
-  .select(PROFILE_SELECT)
-  .eq('id', profileId)
-  .maybeSingle();
-if (profileError) throw mapPostgresError(profileError);
-if (!row) return notFound();
-
-const profile = toProfileDto(row);
-const userName = `${profile.firstName} ${profile.lastName}`.trim();
-
-// Relaciones en ambas direcciones del usuario de la ficha.
-const { data: relationRows, error: relationsError } = await supabase
-  .from('guardian_relations')
-  .select(RELATION_SELECT)
-  .or(`guardian_id.eq.${profileId},member_id.eq.${profileId}`)
-  .order('created_at', { ascending: true });
-if (relationsError) throw mapPostgresError(relationsError);
-
-const relations: UserRelationsDto = {
-  asGuardian: (relationRows ?? [])
-    .filter((rel) => rel.guardian_id === profileId)
-    .map(toRelationDto),
-  asMember: (relationRows ?? [])
-    .filter((rel) => rel.member_id === profileId)
-    .map(toRelationDto),
-};
-
-// Vistas previas: degradan a lista vacía sin tumbar la ficha.
-const [holderPlans, memberPlans, bookings] = await Promise.all([
+// Perfil, relaciones y vistas previas son independientes: una sola ola.
+// Antes eran tres etapas en cascada (perfil → relaciones → vistas previas).
+const [profileResult, relationsResult, holderPlans, memberPlans, bookings] = await Promise.all([
+  supabase.from('profiles').select(PROFILE_SELECT).eq('id', profileId).maybeSingle(),
+  supabase
+    .from('guardian_relations')
+    .select(RELATION_SELECT)
+    .or(`guardian_id.eq.${profileId},member_id.eq.${profileId}`)
+    .order('created_at', { ascending: true }),
   supabase
     .from('v_user_plan_usage')
     .select('id, plan_name, scope, status, expires_on, sessions_remaining')
@@ -95,6 +74,25 @@ const [holderPlans, memberPlans, bookings] = await Promise.all([
     .order('starts_at', { ascending: false, nullsFirst: false })
     .limit(5),
 ]);
+
+const { data: row, error: profileError } = profileResult;
+if (profileError) throw mapPostgresError(profileError);
+if (!row) return notFound();
+
+const profile = toProfileDto(row);
+const userName = `${profile.firstName} ${profile.lastName}`.trim();
+
+const { data: relationRows, error: relationsError } = relationsResult;
+if (relationsError) throw mapPostgresError(relationsError);
+
+const relations: UserRelationsDto = {
+  asGuardian: (relationRows ?? [])
+    .filter((rel) => rel.guardian_id === profileId)
+    .map(toRelationDto),
+  asMember: (relationRows ?? [])
+    .filter((rel) => rel.member_id === profileId)
+    .map(toRelationDto),
+};
 
 if (holderPlans.error) console.warn('[admin/usuarios] planes titular:', holderPlans.error.message);
 if (memberPlans.error) console.warn('[admin/usuarios] planes miembro:', memberPlans.error.message);

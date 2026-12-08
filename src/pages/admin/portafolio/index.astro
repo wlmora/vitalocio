@@ -18,16 +18,14 @@ import type { NameOption, ServiceListDto } from '../../../lib/admin-contract';
 export const prerender = false;
 
 const filters = parseServiceFilters(Astro.url.searchParams);
-
-let initial: ServiceListDto | null = null;
-try {
-  initial = await listServices(Astro.locals.supabase, filters);
-} catch (error) {
-  console.warn('[admin/portafolio] catálogo SSR no disponible:', error);
-}
-
 const supabase = Astro.locals.supabase;
-const [spaceRows, hostRows, serviceRows] = await Promise.all([
+
+// Catálogo y selectores en una sola ola paralela.
+const [initial, spaceRows, hostRows, serviceRows] = await Promise.all([
+  listServices(supabase, filters).catch((error): ServiceListDto | null => {
+    console.warn('[admin/portafolio] catálogo SSR no disponible:', error);
+    return null;
+  }),
   supabase.from('spaces').select('id, name').order('name', { ascending: true }).limit(100),
   supabase
     .from('profiles')

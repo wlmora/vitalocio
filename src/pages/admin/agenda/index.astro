@@ -24,27 +24,27 @@ export const prerender = false;
 
 const bookingFilters = parseBookingFilters(Astro.url.searchParams);
 const agendaRange = parseAgendaFilters(Astro.url.searchParams);
+const supabase = Astro.locals.supabase;
 
-let initialBookings: BookingListDto | null = null;
-try {
-  initialBookings = await listBookings(Astro.locals.supabase, bookingFilters);
-} catch (error) {
-  console.warn('[admin/agenda] reservas SSR no disponibles:', error);
-}
+// Las tres consultas son independientes: una sola ola paralela en vez de tres
+// round-trips en cascada. Cada bloque degrada por separado.
+const [initialBookings, initialAgenda, spaceRows] = await Promise.all([
+  listBookings(supabase, bookingFilters).catch((error): BookingListDto | null => {
+    console.warn('[admin/agenda] reservas SSR no disponibles:', error);
+    return null;
+  }),
+  listAgenda(supabase, agendaRange).catch((error): AgendaListDto | null => {
+    console.warn('[admin/agenda] agenda SSR no disponible:', error);
+    return null;
+  }),
+  supabase
+    .from('spaces')
+    .select('id, name')
+    .eq('status', 'available')
+    .order('name', { ascending: true })
+    .limit(100),
+]);
 
-let initialAgenda: AgendaListDto | null = null;
-try {
-  initialAgenda = await listAgenda(Astro.locals.supabase, agendaRange);
-} catch (error) {
-  console.warn('[admin/agenda] agenda SSR no disponible:', error);
-}
-
-const spaceRows = await Astro.locals.supabase
-  .from('spaces')
-  .select('id, name')
-  .eq('status', 'available')
-  .order('name', { ascending: true })
-  .limit(100);
 if (spaceRows.error) console.warn('[admin/agenda] espacios:', spaceRows.error.message);
 
 const spaceOptions: NameOption[] = (spaceRows.data ?? []).map((row) => ({

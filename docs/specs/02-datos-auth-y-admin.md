@@ -2112,8 +2112,20 @@ export const onRequest = defineMiddleware(async (context, next) => {
   context.locals.profile = null;
 
   if (user) {
-    const { data } = await supabase.rpc('ensure_profile');
-    context.locals.profile = data ?? null;
+    // Copia firmada (HMAC + TTL 120 s) para no repetir el RPC en cada clic.
+    const cached = readSessionProfile(context.cookies, user.id);
+    if (cached) {
+      context.locals.profile = cached;
+    } else {
+      const { data } = await supabase.rpc('ensure_profile');
+      if (data) {
+        const profile = toSessionProfile(data);
+        context.locals.profile = profile;
+        writeSessionProfile(context.cookies, user.id, profile);
+      }
+    }
+  } else {
+    clearSessionProfile(context.cookies);
   }
 
   // Toda respuesta privada lleva las cabeceras de Supabase y las de seguridad.
@@ -2162,15 +2174,34 @@ declare namespace App {
   interface Locals {
     supabase: import('@supabase/supabase-js').SupabaseClient<import('./lib/database.types').Database>;
     user: import('@supabase/supabase-js').User | null;
-    profile: import('./lib/database.types').Database['public']['Tables']['profiles']['Row'] | null;
+    profile: import('./lib/profile-cache').SessionProfile | null;
   }
 }
 ```
 
+#### Caché firmada del perfil (`src/lib/profile-cache.ts`)
+
+`getUser()` sigue validando la sesión en **cada** petición privada, pero
+`ensure_profile()` pasa a ejecutarse solo la primera vez (o al caducar la
+caché). El middleware guarda una copia mínima del perfil
+(`id`, `role`, `account_status`, `first_name`, `last_name`, `email`) en la
+cookie `vc_profile`:
+
+- **Firma HMAC-SHA256** con un secreto aleatorio por proceso: un usuario no
+  puede fabricarse `role = 'admin'`; el campo `uid` liga la cookie a la
+  sesión de `getUser()` y se compara en tiempo constante.
+- **`HttpOnly`, `SameSite=Lax`, `Secure` en producción**, `path=/` y
+  `maxAge = 120 s`. Un `ensure_profile()` posterior solo refresca la copia.
+- `/auth/callback` y `POST /api/auth/verify` escriben la copia tras el
+  reclamo; `POST /api/auth/signout` y una sesión ausente la borran.
+- La caché es solo de lectura para el panel: RLS y las políticas de Supabase
+  no cambian. Un cambio de rol/nombre tarda como máximo el TTL en reflejarse
+  en la navegación.
+
 Reglas:
 
 1. `getUser()` valida el JWT contra Supabase; `getSession()` no se usa nunca en servidor.
-2. `ensure_profile()` se llama en cada petición privada; es idempotente y barata.
+2. `ensure_profile()` solo se ejecuta si no hay copia firmada vigente del perfil (TTL 120 s); es idempotente y barata.
 3. `next` se sanea: solo rutas que empiezan por `/admin`, sin `//`, `\`, `http:`, `javascript:`.
 4. Los endpoints `/api/admin/*` revalidan con `requireAdmin()` aunque el middleware ya haya pasado.
 5. `PATCH`/`POST`/`DELETE` en `/api/*` verifican `Origin` contra `APP_URL` y `Sec-Fetch-Site` cuando exista.
@@ -2194,7 +2225,7 @@ Reglas:
 3. La plantilla de Supabase envía **código de 6 dígitos y magic link** (`{{ .Token }}` y `{{ .ConfirmationURL }}`).
 4. El usuario introduce el código en un único input o hace clic en el enlace.
 5. `verifyOtp` o `exchangeCodeForSession` crean la sesión.
-6. El middleware ejecuta `ensure_profile()` y redirige a `/admin` si es admin; si no, a `/acceso` con el estado correspondiente.
+6. El middleware ejecuta `ensure_profile()` (o reutiliza la copia firmada) y redirige a `/admin` si es admin; si no, a `/acceso` con el estado correspondiente. `/auth/callback` y `/api/auth/verify` escriben esa copia al crear la sesión.
 
 #### Flujo OAuth
 
@@ -2451,6 +2482,19 @@ Reglas de uso:
 | `/admin` | ≤ 180 KB gzip de JS |
 | Cualquier isla | Sin `@supabase/supabase-js` en el bundle |
 | Landing `/` | 0 KB de JS |
+
+Notas de latencia (navegación privada con Supabase Cloud):
+
+- `getUser()` valida la sesión en cada petición; `ensure_profile()` se omite
+  mientras la copia firmada del perfil esté vigente (TTL 120 s), lo que
+  elimina **1 round-trip por navegación** en el estado estable.
+- Las consultas independientes de cada página `/admin/*` salen en una sola
+  ola con `Promise.all`; no quedan cascadas `await` encadenadas.
+- El sidebar usa `data-astro-prefetch` (estrategia `hover` configurada en
+  `astro.config.ts`); las vistas se piden al pasar el cursor, antes del clic.
+- La landing conserva **0 `<script>`**: el integration `zeroJsLanding`
+  retira del `index.html` el script del prefetch que Astro inyecta y falla
+  el build si apareciera cualquier otro script.
 
 ---
 

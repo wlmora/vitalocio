@@ -24,6 +24,6 @@ declare namespace App {
   interface Locals {
     supabase: import('@supabase/supabase-js').SupabaseClient<import('./lib/database.types').Database>;
     user: import('@supabase/supabase-js').User | null;
-    profile: import('./lib/database.types').Database['public']['Tables']['profiles']['Row'] | null;
+    profile: import('./lib/profile-cache').SessionProfile | null;
   }
 }

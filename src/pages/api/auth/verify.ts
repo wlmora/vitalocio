@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { ApiHttpError, apiRoute, apiSuccess, assertSameOrigin, readJson } from '../../../lib/api';
+import { toSessionProfile, writeSessionProfile } from '../../../lib/profile-cache';
 import { otpVerifySchema } from '../../../lib/schemas';
 
 export const prerender = false;
@@ -27,6 +28,11 @@ export const POST: APIRoute = apiRoute(async (context) => {
 
   const { data: profile, error: profileError } = await context.locals.supabase.rpc('ensure_profile');
   if (profileError) console.warn('[auth/verify] ensure_profile:', profileError.message);
+
+  // Deja la caché lista para que `/admin` no repita `ensure_profile()`.
+  if (profile?.auth_user_id) {
+    writeSessionProfile(context.cookies, profile.auth_user_id, toSessionProfile(profile));
+  }
 
   const isAdmin = profile?.role === 'admin' && profile?.account_status === 'active';
   return apiSuccess({ redirectTo: isAdmin ? '/admin' : '/acceso' });

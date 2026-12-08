@@ -137,6 +137,7 @@ function isActive(href: string): boolean {
                           <a
                             href={href}
                             class="nav-link"
+                            data-astro-prefetch
                             aria-current={isActive(href) ? 'page' : undefined}
                           >
                             <Icon size={18} />
