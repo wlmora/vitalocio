@@ -24,6 +24,34 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      app_settings: {
+        Row: {
+          key: string;
+          value: Json;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          key: string;
+          value: Json;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          key?: string;
+          value?: Json;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+        {
+          foreignKeyName: 'app_settings_updated_by_fkey';
+          columns: ['updated_by'];
+          referencedRelation: 'profiles';
+          referencedColumns: ['id'];
+        },
+        ];
+      };
       bookings: {
         Row: {
           id: string;
@@ -45,6 +73,8 @@ export type Database = {
           created_by: string | null;
           created_at: string;
           updated_at: string;
+          cancelled_by_profile_id: string | null;
+          cancelled_at: string | null;
         };
         Insert: {
           id?: string;
@@ -66,6 +96,8 @@ export type Database = {
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
+          cancelled_by_profile_id?: string | null;
+          cancelled_at?: string | null;
         };
         Update: {
           id?: string;
@@ -87,6 +119,8 @@ export type Database = {
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
+          cancelled_by_profile_id?: string | null;
+          cancelled_at?: string | null;
         };
         Relationships: [
         {
@@ -99,6 +133,12 @@ export type Database = {
           foreignKeyName: 'bookings_campaign_activity_id_fkey';
           columns: ['campaign_activity_id'];
           referencedRelation: 'campaign_activities';
+          referencedColumns: ['id'];
+        },
+        {
+          foreignKeyName: 'bookings_cancelled_by_profile_id_fkey';
+          columns: ['cancelled_by_profile_id'];
+          referencedRelation: 'profiles';
           referencedColumns: ['id'];
         },
         {
@@ -577,6 +617,82 @@ export type Database = {
         };
         Relationships: [];
       };
+      user_intents: {
+        Row: {
+          id: string;
+          profile_id: string;
+          category: Database['public']['Enums']['user_category'] | null;
+          service_id: string | null;
+          service_slug: string | null;
+          notes: string | null;
+          source: Database['public']['Enums']['intent_source'];
+          status: Database['public']['Enums']['intent_status'];
+          admin_notes: string | null;
+          assigned_user_plan_id: string | null;
+          reviewed_by: string | null;
+          reviewed_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          profile_id: string;
+          category?: Database['public']['Enums']['user_category'] | null;
+          service_id?: string | null;
+          service_slug?: string | null;
+          notes?: string | null;
+          source?: Database['public']['Enums']['intent_source'];
+          status?: Database['public']['Enums']['intent_status'];
+          admin_notes?: string | null;
+          assigned_user_plan_id?: string | null;
+          reviewed_by?: string | null;
+          reviewed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          profile_id?: string;
+          category?: Database['public']['Enums']['user_category'] | null;
+          service_id?: string | null;
+          service_slug?: string | null;
+          notes?: string | null;
+          source?: Database['public']['Enums']['intent_source'];
+          status?: Database['public']['Enums']['intent_status'];
+          admin_notes?: string | null;
+          assigned_user_plan_id?: string | null;
+          reviewed_by?: string | null;
+          reviewed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+        {
+          foreignKeyName: 'user_intents_assigned_user_plan_id_fkey';
+          columns: ['assigned_user_plan_id'];
+          referencedRelation: 'user_plans';
+          referencedColumns: ['id'];
+        },
+        {
+          foreignKeyName: 'user_intents_profile_id_fkey';
+          columns: ['profile_id'];
+          referencedRelation: 'profiles';
+          referencedColumns: ['id'];
+        },
+        {
+          foreignKeyName: 'user_intents_reviewed_by_fkey';
+          columns: ['reviewed_by'];
+          referencedRelation: 'profiles';
+          referencedColumns: ['id'];
+        },
+        {
+          foreignKeyName: 'user_intents_service_id_fkey';
+          columns: ['service_id'];
+          referencedRelation: 'services';
+          referencedColumns: ['id'];
+        },
+        ];
+      };
       user_plan_members: {
         Row: {
           id: string;
@@ -729,6 +845,30 @@ export type Database = {
         };
         Relationships: [];
       };
+      v_intent_detail: {
+        Row: {
+          id: string | null;
+          profile_id: string | null;
+          profile_name: string | null;
+          profile_email: string | null;
+          category: Database['public']['Enums']['user_category'] | null;
+          service_id: string | null;
+          service_title: string | null;
+          service_slug: string | null;
+          notes: string | null;
+          source: Database['public']['Enums']['intent_source'] | null;
+          status: Database['public']['Enums']['intent_status'] | null;
+          admin_notes: string | null;
+          assigned_user_plan_id: string | null;
+          assigned_plan_name: string | null;
+          reviewed_by: string | null;
+          reviewed_by_name: string | null;
+          reviewed_at: string | null;
+          created_at: string | null;
+          updated_at: string | null;
+        };
+        Relationships: [];
+      };
       v_user_plan_usage: {
         Row: {
           id: string | null;
@@ -781,9 +921,197 @@ export type Database = {
       };
       Returns: string[];
     }
+    admin_review_intent: {
+      Args: {
+        p_intent_id: string;
+        p_status: Database['public']['Enums']['intent_status'];
+        p_admin_notes?: string | null;
+        p_assigned_user_plan_id?: string | null;
+      };
+      Returns: string;
+    }
     ensure_profile: {
       Args: Record<string, never>;
       Returns: Database['public']['Tables']['profiles']['Row'];
+    }
+    portal_bookings: {
+      Args: {
+        p_scope?: string;
+        p_limit?: number;
+        p_offset?: number;
+      };
+      Returns: {
+  booking_id: string;
+  booking_type: Database['public']['Enums']['booking_type'];
+  status: Database['public']['Enums']['booking_status'];
+  attendance: Database['public']['Enums']['attendance_status'];
+  payment_status: Database['public']['Enums']['payment_status'];
+  payment_amount_cop: number;
+  beneficiary_profile_id: string;
+  beneficiary_name: string;
+  is_beneficiary: boolean;
+  created_by_name: string;
+  service_title: string;
+  session_starts_at: string;
+  session_ends_at: string;
+  activity_title: string;
+  activity_starts_at: string;
+  activity_ends_at: string;
+  space_name: string;
+  starts_at: string;
+  ends_at: string;
+  plan_name: string;
+  cancellation_reason: string;
+  cancelled_at: string;
+  created_at: string;
+  };
+    }
+    portal_campaign_summary: {
+      Args: Record<string, never>;
+      Returns: {
+  campaign_id: string;
+  campaign_name: string;
+  campaign_status: Database['public']['Enums']['campaign_status'];
+  campaign_starts_on: string;
+  campaign_ends_on: string;
+  campaign_description: string;
+  activity_id: string;
+  activity_title: string;
+  activity_status: Database['public']['Enums']['activity_status'];
+  activity_starts_at: string;
+  activity_ends_at: string;
+  location_name: string;
+  service_title: string;
+  };
+    }
+    portal_intents: {
+      Args: Record<string, never>;
+      Returns: {
+  intent_id: string;
+  category: Database['public']['Enums']['user_category'];
+  service_title: string;
+  service_slug: string;
+  notes: string;
+  status: Database['public']['Enums']['intent_status'];
+  source: Database['public']['Enums']['intent_source'];
+  assigned_plan_name: string;
+  reviewed_at: string;
+  created_at: string;
+  updated_at: string;
+  };
+    }
+    portal_plan_options: {
+      Args: {
+        p_beneficiary_profile_id?: string | null;
+        p_service_id?: string | null;
+      };
+      Returns: {
+  user_plan_member_id: string;
+  user_plan_id: string;
+  plan_name: string;
+  scope: Database['public']['Enums']['plan_scope'];
+  sessions_included: number;
+  sessions_used: number;
+  sessions_remaining: number;
+  expires_on: string;
+  };
+    }
+    portal_plan_summary: {
+      Args: Record<string, never>;
+      Returns: {
+  user_plan_id: string;
+  plan_name: string;
+  scope: Database['public']['Enums']['plan_scope'];
+  holder_name: string;
+  is_holder: boolean;
+  sessions_included: number;
+  sessions_used: number;
+  sessions_remaining: number;
+  starts_on: string;
+  expires_on: string;
+  plan_status: Database['public']['Enums']['plan_assignment_status'];
+  effective_status: string;
+  members_count: number;
+  };
+    }
+    portal_session_availability: {
+      Args: {
+        p_from?: string;
+        p_to?: string;
+        p_service_id?: string | null;
+      };
+      Returns: {
+  service_session_id: string;
+  service_id: string;
+  service_title: string;
+  service_kind: Database['public']['Enums']['service_kind'];
+  starts_at: string;
+  ends_at: string;
+  space_name: string;
+  capacity: number;
+  booked_count: number;
+  remaining: number;
+  };
+    }
+    portal_space_busy_slots: {
+      Args: {
+        p_space_id: string;
+        p_from: string;
+        p_to: string;
+      };
+      Returns: {
+  source: string;
+  starts_at: string;
+  ends_at: string;
+  };
+    }
+    user_book_service_session: {
+      Args: {
+        p_service_session_id: string;
+        p_beneficiary_profile_id?: string | null;
+        p_user_plan_member_id?: string | null;
+      };
+      Returns: Json;
+    }
+    user_book_space: {
+      Args: {
+        p_space_id: string;
+        p_starts_at: string;
+        p_ends_at: string;
+        p_notes?: string | null;
+      };
+      Returns: Json;
+    }
+    user_cancel_booking: {
+      Args: {
+        p_booking_id: string;
+        p_reason: string;
+      };
+      Returns: Json;
+    }
+    user_record_intent: {
+      Args: {
+        p_category?: Database['public']['Enums']['user_category'] | null;
+        p_service_id?: string | null;
+        p_service_slug?: string | null;
+        p_notes?: string | null;
+        p_source?: Database['public']['Enums']['intent_source'];
+      };
+      Returns: string;
+    }
+    user_register_dependent: {
+      Args: {
+        p_first_name: string;
+        p_last_name: string;
+        p_relationship: Database['public']['Enums']['guardian_relationship'];
+        p_email?: string | null;
+        p_phone?: string | null;
+        p_document_type?: Database['public']['Enums']['document_type'] | null;
+        p_document_number?: string | null;
+        p_birth_date?: string | null;
+        p_notes?: string | null;
+      };
+      Returns: Json;
     }
     };
     Enums: {
@@ -795,6 +1123,8 @@ export type Database = {
       campaign_status: 'draft' | 'active' | 'completed' | 'cancelled';
       document_type: 'CC' | 'CE' | 'PA' | 'TI' | 'NIT' | 'PPT' | 'other';
       guardian_relationship: 'parent' | 'legal_guardian' | 'caregiver' | 'relative' | 'payer' | 'other';
+      intent_source: 'login' | 'portal' | 'admin';
+      intent_status: 'new' | 'reviewing' | 'plan_assigned' | 'closed' | 'withdrawn';
       payment_status: 'unpaid' | 'partial' | 'paid' | 'covered_by_plan' | 'refunded' | 'waived';
       plan_assignment_status: 'active' | 'cancelled';
       plan_scope: 'individual' | 'group';
