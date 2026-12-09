@@ -2573,7 +2573,7 @@ left join public.profiles rb on rb.id = i.reviewed_by;
 | `23505` genérico | 409 | `conflict` | “Ya existe un registro con esos datos” |
 | Cualquier otro | 500 | `internal_error` | “Error interno del servidor” |
 
-**Implementación:** `src/lib/portal-errors.ts` exporta `mapPortalError(error: PostgrestError): ApiHttpError`. El orden es: buscar el token en `error.message`; si no, mapear por `error.code`; si no, `internal_error`. Los detalles solo van al log del servidor.
+**Implementación:** `mapPortalError(error: PostgrestError): ApiHttpError` vive en **`src/lib/portal.ts`** (decisión 1C.3: wrapper, mappers y errores del portal en un solo archivo; no hay `src/lib/portal-errors.ts`). El orden es: buscar el token en `error.message`; si no, mapear por `error.code`; si no, `internal_error`. Los detalles solo van al log del servidor.
 
 ---
 
@@ -3192,6 +3192,7 @@ Reglas:
 - `assertSameOrigin` en mutaciones.
 - Zod en servidor; errores por campo en `fields`.
 - `portalRoute()` revalida sesión, rol y categoría.
+- `mapPortalError()` (mapeo de errores PostgreSQL al contrato) vive en `src/lib/portal.ts`, junto con `portalRoute()` y los mappers fila → DTO (decisión 1C.3; ver §10.7).
 - `adminRoute()` para `/api/admin/intents`.
 - Los DTO de las islas viven en `src/lib/portal-contract.ts` (neutral: sin `astro`, `zod` ni `env`) para no arrastrar código de servidor al bundle cliente.
 

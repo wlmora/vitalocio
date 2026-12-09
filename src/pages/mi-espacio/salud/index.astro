@@ -1,0 +1,557 @@
+---
+import { CalendarCheck, CalendarDays, Package } from '@lucide/astro';
+import PortalLayout from '../../../layouts/PortalLayout.astro';
+import StatusBadge from '../../../components/admin/shared/StatusBadge.vue';
+import HealthPortal from '../../../components/portal/health/HealthPortal.vue';
+import { formatBogotaDateTime, formatBogotaDate } from '../../../lib/datetime';
+import {
+  ATTENDANCE_STATUS_LABELS,
+  BOOKING_STATUS_LABELS,
+  BOOKING_STATUS_TONES,
+  BOOKING_TYPE_LABELS,
+  PAYMENT_STATUS_LABELS,
+} from '../../../lib/admin-contract';
+import type { AccountStatus } from '../../../lib/admin-contract';
+import {
+  toPortalBookingDto,
+  toPortalFamilyDto,
+  toPortalPlanDto,
+} from '../../../lib/portal';
+import type {
+  PortalBookingDto,
+  PortalFamilyMemberDto,
+  PortalPlanDto,
+} from '../../../lib/portal-contract';
+
+/**
+ * `member` — Mi Salud y Familia (spec 03 §12.4, 1C.3).
+ *
+ * - Gating: sin categoría `member` → `/mi-espacio?aviso=modulo` (aviso, nunca
+ *   403; §12.4 “Gating”).
+ * - Próximas citas y historial con `portal_bookings` en SSR; los filtros
+ *   “Todas / Mías / Familia” son enlaces GET (sin JS obligatorio).
+ * - Planes y grupo familiar viajan como DTO a la isla `HealthPortal`
+ *   (`client:load`), que además aloja `DependentDialog`.
+ * - Sin `@supabase/supabase-js` en el navegador: todo se resuelve aquí.
+ */
+
+export const prerender = false;
+
+const supabase = Astro.locals.supabase;
+const profile = Astro.locals.profile;
+
+if (!profile) {
+  return Astro.redirect('/acceso?error=profile');
+}
+if (!profile.categories.includes('member')) {
+  return Astro.redirect('/mi-espacio?aviso=modulo');
+}
+
+const FILTERS = [
+  { key: 'todas', label: 'Todas' },
+  { key: 'mias', label: 'Mías' },
+  { key: 'familia', label: 'Familia' },
+] as const;
+
+type FilterKey = (typeof FILTERS)[number]['key'];
+const rawFilter = Astro.url.searchParams.get('filtro');
+const filtro: FilterKey =
+  rawFilter === 'mias' || rawFilter === 'familia' ? rawFilter : 'todas';
+
+const rawPage = Number.parseInt(Astro.url.searchParams.get('pagina') ?? '1', 10);
+const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+const PAGE_SIZE = 20;
+const offset = (page - 1) * PAGE_SIZE;
+
+const FAMILY_SELECT =
+  'id, guardian_id, member_id, relationship, can_book, is_payer, member:profiles!guardian_relations_member_id_fkey(first_name, last_name, account_status), guardian:profiles!guardian_relations_guardian_id_fkey(first_name, last_name, account_status)';
+
+const [upcomingResult, historyResult, plansResult, familyResult] = await Promise.all([
+  supabase.rpc('portal_bookings', { p_scope: 'upcoming', p_limit: 5, p_offset: 0 }),
+  supabase.rpc('portal_bookings', {
+    p_scope: 'history',
+    p_limit: PAGE_SIZE,
+    p_offset: offset,
+  }),
+  supabase.rpc('portal_plan_summary'),
+  supabase
+    .from('guardian_relations')
+    .select(FAMILY_SELECT)
+    .or(`guardian_id.eq.${profile.id},member_id.eq.${profile.id}`)
+    .order('created_at', { ascending: true }),
+]);
+
+const allUpcoming: PortalBookingDto[] = upcomingResult.data
+  ? upcomingResult.data.map(toPortalBookingDto)
+  : [];
+
+// Filtro “Mías / Familia” sobre el propio conjunto SSR (§12.4.1).
+const upcoming =
+  filtro === 'mias'
+    ? allUpcoming.filter((booking) => booking.isBeneficiary)
+    : filtro === 'familia'
+      ? allUpcoming.filter((booking) => !booking.isBeneficiary)
+      : allUpcoming;
+
+const history: PortalBookingDto[] = historyResult.data
+  ? historyResult.data.map(toPortalBookingDto)
+  : [];
+
+const plans: PortalPlanDto[] = plansResult.data ? plansResult.data.map(toPortalPlanDto) : [];
+
+type EmbeddedPerson = { first_name: string; last_name: string; account_status: AccountStatus };
+type FamilyRow = {
+  id: string;
+  guardian_id: string;
+  member_id: string;
+  relationship: PortalFamilyMemberDto['relationship'];
+  can_book: boolean;
+  is_payer: boolean;
+  member: EmbeddedPerson | EmbeddedPerson[] | null;
+  guardian: EmbeddedPerson | EmbeddedPerson[] | null;
+};
+
+function single(value: EmbeddedPerson | EmbeddedPerson[] | null): EmbeddedPerson | null {
+  return Array.isArray(value) ? (value[0] ?? null) : value;
+}
+
+const family: PortalFamilyMemberDto[] = (familyResult.data ?? [])
+  .map((raw) => {
+    const row = raw as FamilyRow;
+    return toPortalFamilyDto(
+      { ...row, member: single(row.member), guardian: single(row.guardian) },
+      profile.id,
+    );
+  })
+  .filter((entry): entry is PortalFamilyMemberDto => entry !== null);
+
+function filterHref(key: FilterKey): string {
+  return `/mi-espacio/salud?filtro=${key}`;
+}
+
+function paymentLabel(booking: PortalBookingDto): string {
+  if (booking.paymentStatus === 'covered_by_plan' && booking.planName) {
+    return `Plan: ${booking.planName}`;
+  }
+  if (booking.paymentStatus === 'unpaid') return 'Pago pendiente';
+  if (booking.paymentStatus === 'partial') return 'Pago parcial';
+  return PAYMENT_STATUS_LABELS[booking.paymentStatus];
+}
+---
+
+<PortalLayout title="Mi salud y familia">
+  <div class="page-head">
+    <div>
+      <p class="eyebrow text-brand-cyan-ink">Módulo member</p>
+      <h1 class="page-head__title">Mi salud y familia</h1>
+      <p class="page-head__date">
+        Tus citas, tus planes y el grupo familiar en un solo lugar.
+      </p>
+    </div>
+  </div>
+
+  <section class="section" aria-labelledby="section-upcoming">
+    <div class="section__head">
+      <h2 id="section-upcoming" class="section__title">
+        <CalendarDays size={18} />
+        Próximas citas
+      </h2>
+      <nav class="filters" aria-label="Filtrar próximas citas">
+        {
+          FILTERS.map((entry) => (
+            <a
+              href={filterHref(entry.key)}
+              class="filters__link"
+              aria-current={filtro === entry.key ? 'true' : undefined}
+            >
+              {entry.label}
+            </a>
+          ))
+        }
+      </nav>
+    </div>
+
+    {
+      upcomingResult.error ? (
+        <div class="state state--error" role="alert">
+          <p class="state__title">No pudimos cargar tus próximas citas</p>
+          <a class="state__link" href="/mi-espacio/salud">
+            Intentar de nuevo
+          </a>
+        </div>
+      ) : upcoming.length === 0 ? (
+        <div class="state">
+          <p class="state__title">No tienes citas próximas</p>
+          <p class="state__note">
+            {filtro === 'todas'
+              ? 'Cuando reserves una sesión, aparecerá aquí.'
+              : 'No hay citas en este filtro. Prueba con “Todas”.'}
+          </p>
+        </div>
+      ) : (
+        <ul class="rows">
+          {upcoming.map((booking) => (
+            <li class="row">
+              <div class="row__main">
+                <p class="row__title">{booking.title}</p>
+                <p class="row__meta">
+                  {formatBogotaDateTime(booking.startsAt)} · {booking.beneficiaryName}
+                </p>
+                <p class="row__meta">
+                  {BOOKING_TYPE_LABELS[booking.bookingType]} · {paymentLabel(booking)}
+                </p>
+              </div>
+              <div class="row__side">
+                <StatusBadge
+                  label={BOOKING_STATUS_LABELS[booking.status]}
+                  tone={BOOKING_STATUS_TONES[booking.status]}
+                  dot
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+  </section>
+
+  <section class="section" aria-labelledby="section-history">
+    <div class="section__head">
+      <h2 id="section-history" class="section__title">
+        <CalendarCheck size={18} />
+        Historial de asistencias
+      </h2>
+    </div>
+
+    {
+      historyResult.error ? (
+        <div class="state state--error" role="alert">
+          <p class="state__title">No pudimos cargar tu historial</p>
+          <a class="state__link" href="/mi-espacio/salud">
+            Intentar de nuevo
+          </a>
+        </div>
+      ) : history.length === 0 ? (
+        <div class="state">
+          <p class="state__title">Todavía no tienes asistencias registradas</p>
+          <p class="state__note">
+            Aquí verás las sesiones y actividades que ya realizaste, con tu
+            asistencia y su cobertura.
+          </p>
+        </div>
+      ) : (
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th scope="col">Servicio</th>
+                <th scope="col">Fecha</th>
+                <th scope="col">Beneficiario</th>
+                <th scope="col">Asistencia</th>
+                <th scope="col">Cobertura</th>
+              </tr>
+            </thead>
+            <tbody>
+              {history.map((booking) => (
+                <tr>
+                  <td>{booking.title}</td>
+                  <td>{formatBogotaDateTime(booking.startsAt)}</td>
+                  <td>{booking.beneficiaryName}</td>
+                  <td>
+                    <StatusBadge label={ATTENDANCE_STATUS_LABELS[booking.attendance]} />
+                  </td>
+                  <td>
+                    {booking.status === 'cancelled' ? 'Cancelada' : paymentLabel(booking)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+
+    {
+      !historyResult.error && history.length > 0 && (
+        <nav class="pager" aria-label="Paginación del historial">
+          {page > 1 ? (
+            <a
+              class="pager__link"
+              href={`/mi-espacio/salud?filtro=${filtro}&pagina=${page - 1}`}
+            >
+              Página anterior
+            </a>
+          ) : (
+            <span class="pager__link pager__link--disabled">Página anterior</span>
+          )}
+          <span class="pager__info">Página {page}</span>
+          {history.length === PAGE_SIZE ? (
+            <a
+              class="pager__link"
+              href={`/mi-espacio/salud?filtro=${filtro}&pagina=${page + 1}`}
+            >
+              Página siguiente
+            </a>
+          ) : (
+            <span class="pager__link pager__link--disabled">Página siguiente</span>
+          )}
+        </nav>
+      )
+    }
+  </section>
+
+  <section class="section" aria-labelledby="section-plans">
+    <h2 id="section-plans" class="section__title">
+      <Package size={18} />
+      Planes y grupo familiar
+    </h2>
+    <HealthPortal client:load plans={plans} family={family} today={formatBogotaDate(new Date().toISOString())} />
+  </section>
+</PortalLayout>
+
+<style>
+  .page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    margin-block-end: clamp(1.25rem, 3vw, 2rem);
+  }
+
+  .page-head__title {
+    margin: 0.25rem 0 0;
+    font-family: var(--font-display);
+    font-size: var(--text-h3);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .page-head__date {
+    margin: 0.375rem 0 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .section + .section {
+    margin-block-start: clamp(1.75rem, 4vw, 2.5rem);
+  }
+
+  .section__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-block-end: 1rem;
+  }
+
+  .section__title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .section__head .section__title {
+    margin: 0;
+  }
+
+  .section__title svg {
+    color: var(--color-brand-cyan-ink);
+  }
+
+  /* ---------- Filtros GET (sin JS) ---------- */
+
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .filters__link {
+    min-height: 2.75rem;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 0.875rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-pill);
+    background: var(--color-bg-surface);
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: none;
+    transition:
+      background-color 160ms var(--ease-organic),
+      color 160ms var(--ease-organic);
+  }
+
+  .filters__link:hover {
+    background: var(--color-bg-hover);
+    color: var(--color-text-primary);
+  }
+
+  .filters__link[aria-current='true'] {
+    background: var(--color-bg-selected);
+    border-color: var(--color-border-strong);
+    color: var(--color-text-primary);
+  }
+
+  /* ---------- Estados ---------- */
+
+  .state {
+    display: grid;
+    gap: 0.375rem;
+    padding: 1.25rem;
+    border: 1px dashed var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-surface);
+  }
+
+  .state--error {
+    border-style: solid;
+    border-color: color-mix(in oklab, var(--color-feedback-danger-ink) 40%, transparent);
+  }
+
+  .state__title {
+    margin: 0;
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  .state__note {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+  }
+
+  .state__link {
+    justify-self: start;
+    color: var(--color-brand-cyan-ink);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  /* ---------- Filas de próximas citas ---------- */
+
+  .rows {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem 1.125rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-surface);
+  }
+
+  .row__main {
+    display: grid;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .row__title {
+    margin: 0;
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  .row__meta {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+  }
+
+  /* ---------- Historial ---------- */
+
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-surface);
+  }
+
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+  }
+
+  .table th,
+  .table td {
+    padding: 0.75rem 1rem;
+    text-align: start;
+    vertical-align: top;
+    border-block-end: 1px solid var(--color-border-subtle);
+  }
+
+  .table th {
+    color: var(--color-text-secondary);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .table tbody tr:last-child td {
+    border-block-end: 0;
+  }
+
+  .table td {
+    color: var(--color-text-primary);
+  }
+
+  /* ---------- Paginación ---------- */
+
+  .pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-block-start: 1rem;
+  }
+
+  .pager__link {
+    min-height: 2.75rem;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 0.875rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-pill);
+    background: var(--color-bg-surface);
+    color: var(--color-text-primary);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .pager__link:hover:not(.pager__link--disabled) {
+    background: var(--color-bg-hover);
+  }
+
+  .pager__link--disabled {
+    color: var(--color-text-muted);
+    cursor: default;
+  }
+
+  .pager__info {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+</style>

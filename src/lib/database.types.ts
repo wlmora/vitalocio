@@ -940,7 +940,7 @@ export type Database = {
         p_limit?: number;
         p_offset?: number;
       };
-      Returns: {
+      Returns: Array<{
   booking_id: string;
   booking_type: Database['public']['Enums']['booking_type'];
   status: Database['public']['Enums']['booking_status'];
@@ -964,11 +964,11 @@ export type Database = {
   cancellation_reason: string;
   cancelled_at: string;
   created_at: string;
-  };
+  }>;
     }
     portal_campaign_summary: {
       Args: Record<string, never>;
-      Returns: {
+      Returns: Array<{
   campaign_id: string;
   campaign_name: string;
   campaign_status: Database['public']['Enums']['campaign_status'];
@@ -982,11 +982,11 @@ export type Database = {
   activity_ends_at: string;
   location_name: string;
   service_title: string;
-  };
+  }>;
     }
     portal_intents: {
       Args: Record<string, never>;
-      Returns: {
+      Returns: Array<{
   intent_id: string;
   category: Database['public']['Enums']['user_category'];
   service_title: string;
@@ -998,14 +998,14 @@ export type Database = {
   reviewed_at: string;
   created_at: string;
   updated_at: string;
-  };
+  }>;
     }
     portal_plan_options: {
       Args: {
         p_beneficiary_profile_id?: string | null;
         p_service_id?: string | null;
       };
-      Returns: {
+      Returns: Array<{
   user_plan_member_id: string;
   user_plan_id: string;
   plan_name: string;
@@ -1014,11 +1014,11 @@ export type Database = {
   sessions_used: number;
   sessions_remaining: number;
   expires_on: string;
-  };
+  }>;
     }
     portal_plan_summary: {
       Args: Record<string, never>;
-      Returns: {
+      Returns: Array<{
   user_plan_id: string;
   plan_name: string;
   scope: Database['public']['Enums']['plan_scope'];
@@ -1032,7 +1032,7 @@ export type Database = {
   plan_status: Database['public']['Enums']['plan_assignment_status'];
   effective_status: string;
   members_count: number;
-  };
+  }>;
     }
     portal_session_availability: {
       Args: {
@@ -1040,7 +1040,7 @@ export type Database = {
         p_to?: string;
         p_service_id?: string | null;
       };
-      Returns: {
+      Returns: Array<{
   service_session_id: string;
   service_id: string;
   service_title: string;
@@ -1051,7 +1051,7 @@ export type Database = {
   capacity: number;
   booked_count: number;
   remaining: number;
-  };
+  }>;
     }
     portal_space_busy_slots: {
       Args: {
@@ -1059,11 +1059,11 @@ export type Database = {
         p_from: string;
         p_to: string;
       };
-      Returns: {
+      Returns: Array<{
   source: string;
   starts_at: string;
   ends_at: string;
-  };
+  }>;
     }
     user_book_service_session: {
       Args: {
