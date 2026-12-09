@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { apiRoute, ApiHttpError } from '../../../../lib/api';
 import { env } from '../../../../lib/env';
+import { LOGIN_PATH, PORTAL_PATH, sanitizeNext } from '../../../../lib/urls';
 
 export const prerender = false;
 
@@ -12,6 +13,10 @@ export const prerender = false;
  * personales y organizacionales); no se pasa explícitamente porque
  * supabase-js no lo expone y se configura en el dashboard si hiciera falta
  * (`AZURE_TENANT_ID`). El callback registrado es `${APP_URL}/auth/callback`.
+ *
+ * `next` (spec 03 §11.3) se sanea con la allowlist; un valor inválido o
+ * ausente cae a `/mi-espacio` y el destino final lo decide `resolveLanding()`
+ * en el callback.
  */
 export const GET: APIRoute = apiRoute(async (context) => {
   const provider = context.params.provider;
@@ -19,10 +24,13 @@ export const GET: APIRoute = apiRoute(async (context) => {
     throw new ApiHttpError('validation_error', 'Proveedor no soportado');
   }
 
+  const sanitized = sanitizeNext(context.url.searchParams.get('next'));
+  const next = sanitized === LOGIN_PATH ? PORTAL_PATH : sanitized;
+
   const { data, error } = await context.locals.supabase.auth.signInWithOAuth({
     provider,
     options: {
-      redirectTo: `${env.APP_URL}/auth/callback?next=/admin`,
+      redirectTo: `${env.APP_URL}/auth/callback?next=${encodeURIComponent(next)}`,
       scopes: 'email profile openid',
     },
   });

@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { apiRoute, apiSuccess, assertSameOrigin, readJson } from '../../../lib/api';
 import { env } from '../../../lib/env';
 import { otpRequestSchema } from '../../../lib/schemas';
+import { LOGIN_PATH, PORTAL_PATH, sanitizeNext } from '../../../lib/urls';
 
 export const prerender = false;
 
@@ -10,16 +11,22 @@ export const prerender = false;
  *
  * Respuesta **siempre genérica** (`{ sent: true }`), exista o no el correo:
  * evita enumerar cuentas. Solo un body inválido produce 400.
+ *
+ * `next` (spec 03 §11.3) se sanea con la allowlist y viaja al callback;
+ * un valor inválido o ausente cae a `/mi-espacio`.
  */
 export const POST: APIRoute = apiRoute(async (context) => {
   assertSameOrigin(context.request);
-  const { email } = otpRequestSchema.parse(await readJson(context.request));
+  const { email, next: rawNext } = otpRequestSchema.parse(await readJson(context.request));
+
+  const sanitized = sanitizeNext(rawNext);
+  const next = sanitized === LOGIN_PATH ? PORTAL_PATH : sanitized;
 
   const { error } = await context.locals.supabase.auth.signInWithOtp({
     email,
     options: {
       shouldCreateUser: true,
-      emailRedirectTo: `${env.APP_URL}/auth/callback?next=/admin`,
+      emailRedirectTo: `${env.APP_URL}/auth/callback?next=${encodeURIComponent(next)}`,
     },
   });
 

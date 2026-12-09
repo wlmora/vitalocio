@@ -15,3 +15,4 @@ export * from './space';
 export * from './plan';
 export * from './campaign';
 export * from './booking';
+export * from './portal';

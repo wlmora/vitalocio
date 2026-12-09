@@ -13,6 +13,8 @@ export const GET: APIRoute = ({ site }) => {
     'Disallow: /acceso',
     'Disallow: /403',
     'Disallow: /auth/',
+    'Disallow: /mi-espacio',
+    'Disallow: /api/portal',
     '',
     `Sitemap: ${new URL('sitemap-index.xml', base).href}`,
     '',

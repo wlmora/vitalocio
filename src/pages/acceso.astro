@@ -1,54 +1,154 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Button from '../components/ui/Button.astro';
+import { loginIntentSchema } from '../lib/schemas';
+import {
+  PORTAL_PATH,
+  buildPortalNext,
+  isPortalPath,
+  resolveLanding,
+  sanitizeNext,
+} from '../lib/urls';
 
 export const prerender = false;
 
 const { user, profile } = Astro.locals;
+const search = Astro.url.searchParams;
 
-// Admin activo → nunca ve el formulario (spec 02 §10.5).
+// Contexto de intención de la landing (spec 03 §11.1): un valor inválido se
+// ignora individualmente y no descarta el otro parámetro.
+const parsedIntent = loginIntentSchema.safeParse({
+  intent: search.get('intent') ?? undefined,
+  service: search.get('service') ?? undefined,
+});
+const intent = parsedIntent.success ? parsedIntent.data.intent : undefined;
+const service = parsedIntent.success ? parsedIntent.data.service : undefined;
+
+// `next` que viaja en el formulario OTP y en los enlaces OAuth (spec 03
+// §11.1): prioriza el `next` del middleware (`/mi-espacio/salud`) y si no
+// construye el portal con la intención detectada.
+const sanitizedNext = sanitizeNext(search.get('next'));
+const next = buildPortalNext({
+  intent,
+  service,
+  path: isPortalPath(sanitizedNext) ? sanitizedNext : PORTAL_PATH,
+});
+
+// Cinco estados de la página (spec 03 §11.5).
 const isAdminActive = profile?.role === 'admin' && profile.account_status === 'active';
-if (user && isAdminActive) {
-  return Astro.redirect('/admin');
+const isUserActive = profile?.role === 'user' && profile.account_status === 'active';
+
+// Admin activo → /admin; user activo → next del portal o /mi-espacio.
+if (user && profile && (isAdminActive || isUserActive)) {
+  return Astro.redirect(resolveLanding(profile, next));
 }
 
-// Sesión sin rol admin → estado "sin acceso" + salir.
-const noAccess = Boolean(user);
+const hasSession = Boolean(user);
+const isSuspended = hasSession && Boolean(profile) && !isAdminActive && !isUserActive;
+const profileMissing = search.get('error') === 'profile' || (hasSession && !profile);
 
-const errorParam = Astro.url.searchParams.get('error');
+const errorParam = search.get('error');
 const initialError =
   errorParam === 'oauth'
     ? 'No pudimos iniciar sesión con el proveedor. Inténtalo de nuevo.'
     : errorParam === 'callback'
       ? 'No pudimos completar el inicio de sesión. Inténtalo de nuevo.'
       : null;
+
+/** `meditacion-guiada` → `Meditacion guiada` (el slug es la única pista anónima). */
+function humanizeSlug(slug: string): string {
+  const [first = '', ...rest] = slug.split('-');
+  return [first.charAt(0).toUpperCase() + first.slice(1), ...rest].join(' ');
+}
+
+const serviceLabel = service ? humanizeSlug(service) : null;
+const contextText =
+  intent === 'member'
+    ? serviceLabel
+      ? `Quieres agendar «${serviceLabel}»`
+      : 'Quieres agendar experiencias de VitalOcio'
+    : intent === 'host_partner'
+      ? 'Quieres reservar un espacio para tu práctica'
+      : intent === 'corporate_client'
+        ? 'Quieres actividades para tu empresa'
+        : null;
+
+// Título y copy según el contexto (spec 03 §11.5): nunca se muestra
+// "Panel de administración" a quien llega desde la landing.
+const eyebrow =
+  intent === 'member'
+    ? 'Membresía'
+    : intent === 'host_partner'
+      ? 'Espacios y coworking'
+      : intent === 'corporate_client'
+        ? 'Portal corporativo'
+        : 'Bienvenido';
+
+const subtitle =
+  intent === 'host_partner'
+    ? 'Gestiona tus espacios, reservas y solicitudes en un solo lugar.'
+    : intent === 'corporate_client'
+      ? 'Consulta tus campañas y solicita actividades para tu empresa.'
+      : 'Agenda, revisa tus reservas y solicita un plan a la medida.';
 ---
 
 <BaseLayout title="Acceso" noindex>
   <div class="acceso">
     <section class="acceso__card" aria-labelledby="acceso-title">
       {
-        noAccess ? (
+        isSuspended ? (
           <div class="acceso__stack">
-            <p class="eyebrow text-brand-cyan-ink">Sesión iniciada</p>
-            <h1 id="acceso-title" class="text-h3 font-display">Sin acceso al panel</h1>
+            <p class="eyebrow text-brand-cyan-ink">Cuenta suspendida</p>
+            <h1 id="acceso-title" class="text-h3 font-display">
+              Tu cuenta está suspendida
+            </h1>
             <p class="text-body text-text-secondary">
-              Tu cuenta no tiene permisos de administrador. Si crees que es un error,
-              escríbenos y lo revisamos.
+              Escríbenos para revisarla. Con gusto te ayudamos a reactivarla.
             </p>
             <Button type="button" variant="secondary" size="lg" class="js-signout w-full">
               Cerrar sesión
             </Button>
           </div>
+        ) : profileMissing ? (
+          <div class="acceso__stack">
+            <p class="eyebrow text-brand-cyan-ink">Perfil</p>
+            <h1 id="acceso-title" class="text-h3 font-display">
+              No pudimos cargar tu perfil
+            </h1>
+            <p class="text-body text-text-secondary">
+              Intenta de nuevo; si el problema continúa, escríbenos y lo revisamos
+              contigo.
+            </p>
+            {hasSession ? (
+              <Button type="button" variant="secondary" size="lg" class="js-signout w-full">
+                Cerrar sesión
+              </Button>
+            ) : (
+              <Button href="/acceso" variant="secondary" size="lg" class="w-full">
+                Volver a intentar
+              </Button>
+            )}
+          </div>
         ) : (
           <div class="acceso__stack">
-            <p class="eyebrow text-brand-cyan-ink">Panel de administración</p>
-            <h1 id="acceso-title" class="text-h3 font-display">Acceso</h1>
-            <p class="text-body text-text-secondary">
-              Escribe tu correo y te enviaremos un código de 6 dígitos para entrar.
-            </p>
+            {
+              contextText && (
+                <details class="acceso__context" open>
+                  <summary class="acceso__context__toggle">Quitar</summary>
+                  <p class="acceso__context__text">{contextText}</p>
+                </details>
+              )
+            }
+
+            <p class="eyebrow text-brand-cyan-ink">{eyebrow}</p>
+            <h1 id="acceso-title" class="text-h3 font-display">
+              Entra a tu espacio VitalOcio
+            </h1>
+            <p class="text-body text-text-secondary">{subtitle}</p>
 
             <form id="otp-form" class="acceso__form" method="post">
+              <input type="hidden" name="next" value={next} />
+
               <div class="field">
                 <label for="email">Correo</label>
                 <input
@@ -101,10 +201,20 @@ const initialError =
             </div>
 
             <div class="acceso__oauth">
-              <Button href="/api/auth/oauth/google" variant="secondary" size="lg" class="w-full">
+              <Button
+                href={`/api/auth/oauth/google?next=${encodeURIComponent(next)}`}
+                variant="secondary"
+                size="lg"
+                class="w-full"
+              >
                 Continuar con Google
               </Button>
-              <Button href="/api/auth/oauth/azure" variant="secondary" size="lg" class="w-full">
+              <Button
+                href={`/api/auth/oauth/azure?next=${encodeURIComponent(next)}`}
+                variant="secondary"
+                size="lg"
+                class="w-full"
+              >
                 Continuar con Microsoft
               </Button>
             </div>
@@ -134,6 +244,35 @@ const initialError =
   .acceso__stack {
     display: grid;
     gap: 1.25rem;
+  }
+
+  /* Banner contextual de intención (spec 03 §11.1). `<details>` nativo:
+     funciona sin JS y "Quitar" oculta el contexto sin tocar la URL. */
+  .acceso__context {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    background: var(--color-bg-elevated);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+  }
+
+  .acceso__context__toggle {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    transition: color 160ms var(--ease-organic);
+  }
+
+  .acceso__context__toggle:hover {
+    color: var(--color-text-primary);
+  }
+
+  .acceso__context__text {
+    margin: 0.5rem 0 0;
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    color: var(--color-text-primary);
   }
 
   .acceso__form {
@@ -263,6 +402,7 @@ const initialError =
   const submitLabel = document.getElementById('submit-label');
   const resendBtn = document.querySelector<HTMLButtonElement>('#resend');
   const signoutBtn = document.querySelector<HTMLButtonElement>('.js-signout');
+  const nextInput = form?.querySelector<HTMLInputElement>('input[name="next"]');
 
   if (form && statusEl && tokenWrap && tokenInput && emailInput && submitLabel && resendBtn) {
     let step: 'email' | 'token' = 'email';
@@ -324,6 +464,7 @@ const initialError =
     const requestOtp = async (): Promise<boolean> => {
       const result = await post<{ sent: boolean }>('/api/auth/otp', {
         email: emailInput.value.trim(),
+        next: nextInput?.value,
       });
       if (result.status !== 'ok') {
         setStatus(
@@ -347,11 +488,19 @@ const initialError =
       const result = await post<{ redirectTo: string }>('/api/auth/verify', {
         email: emailInput.value.trim(),
         token,
+        next: nextInput?.value,
       });
 
       if (result.status === 'ok') {
-        // Solo destinos conocidos del contrato (spec 02 §12.2).
-        window.location.assign(result.data.redirectTo === '/admin' ? '/admin' : '/acceso');
+        // Solo destinos conocidos del contrato (spec 02 §12.2, spec 03 §11.4).
+        const destination = result.data.redirectTo;
+        window.location.assign(
+          destination.startsWith('/mi-espacio') ||
+            destination.startsWith('/admin') ||
+            destination.startsWith('/acceso')
+            ? destination
+            : '/acceso',
+        );
         return;
       }
       if (result.status === 'http' && result.code === 401) {

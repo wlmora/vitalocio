@@ -25,18 +25,23 @@ import { env } from './env';
 /** Perfil mínimo que consumen el middleware, `AdminLayout` y `/acceso`. */
 export type SessionProfile = Pick<
   Database['public']['Tables']['profiles']['Row'],
-  'id' | 'role' | 'account_status' | 'first_name' | 'last_name' | 'email'
+  'id' | 'role' | 'categories' | 'account_status' | 'first_name' | 'last_name' | 'email'
 >;
 
+/** Categorías válidas de `profiles.categories` (spec 03 §4.2). */
+const SESSION_CATEGORIES = ['member', 'host_partner', 'corporate_client'] as const;
+
 interface CachedProfilePayload {
-  v: 1;
+  v: 2;
   uid: string;
   exp: number;
   profile: SessionProfile;
 }
 
 const COOKIE_NAME = 'vc_profile';
-const COOKIE_VERSION = 1;
+// v1 no llevaba `categories`: subir la versión invalida las copias viejas
+// y fuerza un `ensure_profile()` que las reescribe con el nuevo esquema.
+const COOKIE_VERSION = 2;
 const TTL_SECONDS = 120;
 const SECRET = randomBytes(32);
 
@@ -56,6 +61,12 @@ function isSessionProfile(value: unknown): value is SessionProfile {
   return (
     typeof profile.id === 'string' &&
     (profile.role === 'admin' || profile.role === 'user') &&
+    Array.isArray(profile.categories) &&
+    profile.categories.every(
+      (category) =>
+        typeof category === 'string' &&
+        (SESSION_CATEGORIES as readonly string[]).includes(category),
+    ) &&
     (profile.account_status === 'active' ||
       profile.account_status === 'unclaimed' ||
       profile.account_status === 'suspended') &&
@@ -80,12 +91,13 @@ function isCachedPayload(value: unknown): value is CachedProfilePayload {
 export function toSessionProfile(
   row: Pick<
     Database['public']['Tables']['profiles']['Row'],
-    'id' | 'role' | 'account_status' | 'first_name' | 'last_name' | 'email'
+    'id' | 'role' | 'categories' | 'account_status' | 'first_name' | 'last_name' | 'email'
   >,
 ): SessionProfile {
   return {
     id: row.id,
     role: row.role,
+    categories: [...row.categories],
     account_status: row.account_status,
     first_name: row.first_name,
     last_name: row.last_name,

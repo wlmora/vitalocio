@@ -2597,6 +2597,11 @@ Reglas:
   - `member` + servicio: “Quieres agendar «Meditación guiada»”.
   - `host_partner`: “Quieres reservar un espacio para tu práctica”.
   - `corporate_client`: “Quieres actividades para tu empresa”.
+- **Título del servicio (decisión 1C.2):** el visitante de `/acceso` es `anon` y la
+  matriz §7.5 prohíbe leer `services` sin sesión, así que **no hay lookup del
+  título en la base**: el banner humaniza el slug (`meditacion-guiada` →
+  «Meditacion guiada»). Sin `service`, `member` usa copy genérico (“Quieres
+  agendar experiencias de VitalOcio”).
 - El banner tiene un botón “Quitar” que oculta el contexto en la página (sin borrar la URL; es una mejora progresiva con un `<details>` o un formulario GET). No crea la intención todavía.
 - La página construye un `next` interno:
 
