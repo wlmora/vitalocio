@@ -1,8 +1,10 @@
 ---
-import { CalendarCheck, CalendarDays, Package } from '@lucide/astro';
+import { CalendarCheck, CalendarDays, CalendarSearch, Package } from '@lucide/astro';
 import PortalLayout from '../../../layouts/PortalLayout.astro';
 import StatusBadge from '../../../components/admin/shared/StatusBadge.vue';
 import HealthPortal from '../../../components/portal/health/HealthPortal.vue';
+import CancelDialog from '../../../components/portal/health/CancelDialog.vue';
+import SessionExplorer from '../../../components/portal/health/SessionExplorer.vue';
 import { formatBogotaDateTime, formatBogotaDate } from '../../../lib/datetime';
 import {
   ATTENDANCE_STATUS_LABELS,
@@ -32,6 +34,10 @@ import type {
  *   “Todas / Mías / Familia” son enlaces GET (sin JS obligatorio).
  * - Planes y grupo familiar viajan como DTO a la isla `HealthPortal`
  *   (`client:load`), que además aloja `DependentDialog`.
+ * - 1C.4: cada fila de próximas citas aloja su `CancelDialog`
+ *   (`client:visible`, con el botón “Cancelar” como raíz visible) y el
+ *   explorador de sesiones es la isla `SessionExplorer` (`client:load`),
+ *   que abre `BookingDialog` y llama a `/api/portal/availability/*`.
  * - Sin `@supabase/supabase-js` en el navegador: todo se resuelve aquí.
  */
 
@@ -207,6 +213,9 @@ function paymentLabel(booking: PortalBookingDto): string {
                   tone={BOOKING_STATUS_TONES[booking.status]}
                   dot
                 />
+                {(booking.status === 'pending' || booking.status === 'confirmed') && (
+                  <CancelDialog booking={booking} client:visible />
+                )}
               </div>
             </li>
           ))}
@@ -307,6 +316,17 @@ function paymentLabel(booking: PortalBookingDto): string {
     </h2>
     <HealthPortal client:load plans={plans} family={family} today={formatBogotaDate(new Date().toISOString())} />
   </section>
+
+  <section class="section" aria-labelledby="section-explore">
+    <div class="section__head">
+      <h2 id="section-explore" class="section__title">
+        <CalendarSearch size={18} />
+        Explorar experiencias
+      </h2>
+      <p class="section__note">Sesiones publicadas con cupo en los próximos 30 días.</p>
+    </div>
+    <SessionExplorer client:load family={family} />
+  </section>
 </PortalLayout>
 
 <style>
@@ -363,6 +383,12 @@ function paymentLabel(booking: PortalBookingDto): string {
 
   .section__title svg {
     color: var(--color-brand-cyan-ink);
+  }
+
+  .section__note {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
   }
 
   /* ---------- Filtros GET (sin JS) ---------- */
@@ -465,6 +491,13 @@ function paymentLabel(booking: PortalBookingDto): string {
     display: grid;
     gap: 0.25rem;
     min-width: 0;
+  }
+
+  .row__side {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
   }
 
   .row__title {

@@ -6,19 +6,28 @@ import type {
   AttendanceStatus,
   BookingStatus,
   BookingType,
+  BusySource,
   EffectivePlanStatus,
   GuardianRelationship,
   PaymentStatus,
   PlanScope,
+  ServiceKind,
   UserCategory,
   UserPlanStatus,
 } from './admin-contract';
+import { BOOKING_STATUS_LABELS, PAYMENT_STATUS_LABELS } from './admin-contract';
 import type {
   DependentCreateDto,
   PortalBookingDto,
+  PortalBusySlotDto,
+  PortalCancelBookingResultDto,
   PortalFamilyMemberDto,
   PortalIntentDto,
   PortalPlanDto,
+  PortalPlanOptionDto,
+  PortalServiceBookingResultDto,
+  PortalSessionAvailabilityDto,
+  PortalSpaceBookingResultDto,
 } from './portal-contract';
 /**
  * Utilidades de servidor de los endpoints `/api/portal/*` (spec 03 §13.1).
@@ -144,6 +153,77 @@ const TOKEN_RULES: Record<
     code: 'validation_error',
     message: 'Revisa los datos enviados',
     fields: { notes: ['Las notas son demasiado largas'] },
+  },
+
+  /* --------------------- Reservas y cancelación (1C.4) ---------------- */
+  forbidden: { code: 'forbidden', message: 'No tienes permiso para esta acción' },
+  not_guardian: {
+    code: 'forbidden',
+    message: 'No tienes permiso para actuar por este beneficiario',
+  },
+  session_not_found: { code: 'not_found', message: 'No encontramos la sesión solicitada' },
+  space_not_found: { code: 'not_found', message: 'No encontramos el espacio solicitado' },
+  booking_not_found: { code: 'not_found', message: 'No encontramos la reserva solicitada' },
+  beneficiary_not_found: { code: 'not_found', message: 'No encontramos al beneficiario' },
+  plan_member_not_found: { code: 'not_found', message: 'No encontramos el plan seleccionado' },
+  service_not_published: { code: 'conflict', message: 'Este servicio ya no está publicado' },
+  session_not_bookable: { code: 'conflict', message: 'Esta sesión ya no está disponible' },
+  space_not_available: { code: 'conflict', message: 'Este espacio no está disponible' },
+  booking_not_cancellable: { code: 'conflict', message: 'Esta reserva ya no se puede cancelar' },
+  cancellation_window_closed: {
+    code: 'conflict',
+    message: 'Ya pasó el plazo para cancelar; escríbenos',
+  },
+  capacity_exceeded: {
+    code: 'capacity_exceeded',
+    message: 'Se agotaron los cupos de esta sesión',
+  },
+  plan_exhausted: { code: 'plan_exhausted', message: 'El plan no tiene sesiones disponibles' },
+  space_time_conflict: { code: 'space_time_conflict', message: 'Ese horario ya está ocupado' },
+  plan_not_eligible: {
+    code: 'validation_error',
+    message: 'Revisa los datos enviados',
+    fields: { userPlanMemberId: ['El plan seleccionado no aplica a este servicio'] },
+  },
+  plan_member_mismatch: {
+    code: 'validation_error',
+    message: 'Revisa los datos enviados',
+    fields: { userPlanMemberId: ['El plan seleccionado no corresponde al beneficiario'] },
+  },
+  cancellation_reason_required: {
+    code: 'validation_error',
+    message: 'Revisa los datos enviados',
+    fields: { reason: ['Cuéntanos brevemente por qué cancelas'] },
+  },
+  space_time_invalid: {
+    code: 'validation_error',
+    message: 'Revisa los datos enviados',
+    fields: { startsAt: ['El horario indicado no es válido'] },
+  },
+  space_lead_time: {
+    code: 'validation_error',
+    message: 'Revisa los datos enviados',
+    fields: { startsAt: ['Esta reserva debe hacerse con más anticipación'] },
+  },
+  space_min_duration: {
+    code: 'validation_error',
+    message: 'Revisa los datos enviados',
+    fields: { endsAt: ['La duración indicada es menor que la mínima permitida'] },
+  },
+  space_max_duration: {
+    code: 'validation_error',
+    message: 'Revisa los datos enviados',
+    fields: { endsAt: ['La duración indicada supera la máxima permitida'] },
+  },
+  invalid_range: {
+    code: 'validation_error',
+    message: 'Revisa los datos enviados',
+    fields: { to: ['El rango de fechas es inválido'] },
+  },
+  range_too_large: {
+    code: 'validation_error',
+    message: 'Revisa los datos enviados',
+    fields: { to: ['El rango solicitado es demasiado amplio'] },
   },
 };
 
@@ -340,5 +420,173 @@ export function toDependentCreateDto(raw: unknown): DependentCreateDto {
     relationId,
     created: record.created === true,
     linkedExisting: record.linked_existing === true,
+  };
+}
+
+/* ------------------ Disponibilidad y reservas (1C.4) ----------------- */
+
+type SessionAvailabilityRow = {
+  service_session_id: string;
+  service_id: string;
+  service_title: string;
+  service_kind: ServiceKind;
+  starts_at: string;
+  ends_at: string;
+  space_name: string | null;
+  capacity: number | null;
+  booked_count: number;
+  remaining: number | null;
+};
+
+export function toSessionAvailabilityDto(
+  row: SessionAvailabilityRow,
+): PortalSessionAvailabilityDto {
+  return {
+    serviceSessionId: row.service_session_id,
+    serviceId: row.service_id,
+    serviceTitle: row.service_title,
+    serviceKind: row.service_kind,
+    startsAt: row.starts_at,
+    endsAt: row.ends_at,
+    spaceName: row.space_name,
+    capacity: row.capacity,
+    bookedCount: row.booked_count,
+    remaining: row.remaining,
+  };
+}
+
+type PlanOptionRow = {
+  user_plan_member_id: string;
+  user_plan_id: string;
+  plan_name: string;
+  scope: PlanScope;
+  sessions_included: number;
+  sessions_used: number;
+  sessions_remaining: number;
+  expires_on: string;
+};
+
+export function toPlanOptionDto(row: PlanOptionRow): PortalPlanOptionDto {
+  return {
+    userPlanMemberId: row.user_plan_member_id,
+    userPlanId: row.user_plan_id,
+    planName: row.plan_name,
+    scope: row.scope,
+    sessionsIncluded: row.sessions_included,
+    sessionsUsed: row.sessions_used,
+    sessionsRemaining: row.sessions_remaining,
+    expiresOn: row.expires_on,
+  };
+}
+
+/**
+ * `portal_space_busy_slots` no expone IDs ni datos de terceros (§9.5); el
+ * `source` viaja como `text` en los tipos generados, así que se estrecha aquí
+ * a la unión de la especificación.
+ */
+const BUSY_SOURCES: readonly BusySource[] = [
+  'service_session',
+  'campaign_activity',
+  'booking',
+];
+
+type BusySlotRow = {
+  source: string;
+  starts_at: string;
+  ends_at: string;
+};
+
+export function toBusySlotDto(row: BusySlotRow): PortalBusySlotDto {
+  const source = BUSY_SOURCES.find((candidate) => candidate === row.source) ?? 'booking';
+  return {
+    source,
+    startsAt: row.starts_at,
+    endsAt: row.ends_at,
+  };
+}
+
+/* --------------------- Lectura de respuestas `jsonb` ------------------ */
+
+function asRecord(raw: unknown, message: string): Record<string, unknown> {
+  if (typeof raw !== 'object' || raw === null) throw new ApiHttpError('internal_error', message);
+  return raw as Record<string, unknown>;
+}
+
+function readString(record: Record<string, unknown>, key: string, message: string): string {
+  const value = record[key];
+  if (typeof value !== 'string' || value === '') throw new ApiHttpError('internal_error', message);
+  return value;
+}
+
+function readNumberOrNull(
+  record: Record<string, unknown>,
+  key: string,
+  message: string,
+): number | null {
+  const value = record[key];
+  if (value === null) return null;
+  if (typeof value !== 'number') throw new ApiHttpError('internal_error', message);
+  return value;
+}
+
+function readBoolean(record: Record<string, unknown>, key: string, message: string): boolean {
+  const value = record[key];
+  if (typeof value !== 'boolean') throw new ApiHttpError('internal_error', message);
+  return value;
+}
+
+function readEnum<T extends string>(
+  record: Record<string, unknown>,
+  key: string,
+  allowed: readonly T[],
+  message: string,
+): T {
+  const value = record[key];
+  if (typeof value !== 'string' || !(allowed as readonly string[]).includes(value)) {
+    throw new ApiHttpError('internal_error', message);
+  }
+  return value as T;
+}
+
+/** Las claves de los mapas de etiquetas son, por tipo, la unión completa. */
+const BOOKING_STATUSES = Object.keys(BOOKING_STATUS_LABELS) as BookingStatus[];
+const PAYMENT_STATUSES = Object.keys(PAYMENT_STATUS_LABELS) as PaymentStatus[];
+
+const BOOKING_RESULT_MSG = 'No pudimos confirmar tu reserva';
+const CANCEL_RESULT_MSG = 'No pudimos cancelar la reserva';
+
+/** Respuesta JSON de `user_book_service_session` (spec 03 §10.3, §13.5). */
+export function toServiceBookingResultDto(raw: unknown): PortalServiceBookingResultDto {
+  const record = asRecord(raw, BOOKING_RESULT_MSG);
+  return {
+    bookingId: readString(record, 'booking_id', BOOKING_RESULT_MSG),
+    status: readEnum(record, 'status', BOOKING_STATUSES, BOOKING_RESULT_MSG),
+    paymentStatus: readEnum(record, 'payment_status', PAYMENT_STATUSES, BOOKING_RESULT_MSG),
+    paymentAmountCop: readNumberOrNull(record, 'payment_amount_cop', BOOKING_RESULT_MSG),
+    planName: typeof record.plan_name === 'string' ? record.plan_name : null,
+    planSessionsRemaining: readNumberOrNull(record, 'plan_sessions_remaining', BOOKING_RESULT_MSG),
+    coveredByPlan: readBoolean(record, 'covered_by_plan', BOOKING_RESULT_MSG),
+  };
+}
+
+/** Respuesta JSON de `user_book_space` (spec 03 §10.4, §13.6). */
+export function toSpaceBookingResultDto(raw: unknown): PortalSpaceBookingResultDto {
+  const record = asRecord(raw, BOOKING_RESULT_MSG);
+  return {
+    bookingId: readString(record, 'booking_id', BOOKING_RESULT_MSG),
+    status: readEnum(record, 'status', BOOKING_STATUSES, BOOKING_RESULT_MSG),
+    paymentStatus: readEnum(record, 'payment_status', PAYMENT_STATUSES, BOOKING_RESULT_MSG),
+    paymentAmountCop: readNumberOrNull(record, 'payment_amount_cop', BOOKING_RESULT_MSG),
+  };
+}
+
+/** Respuesta JSON de `user_cancel_booking` (spec 03 §10.5, §13.7). */
+export function toCancelBookingResultDto(raw: unknown): PortalCancelBookingResultDto {
+  const record = asRecord(raw, CANCEL_RESULT_MSG);
+  return {
+    bookingId: readString(record, 'booking_id', CANCEL_RESULT_MSG),
+    status: readEnum(record, 'status', BOOKING_STATUSES, CANCEL_RESULT_MSG),
+    planQuotaFreed: readBoolean(record, 'plan_quota_freed', CANCEL_RESULT_MSG),
+    cutoffMinutes: readNumberOrNull(record, 'cutoff_minutes', CANCEL_RESULT_MSG),
   };
 }

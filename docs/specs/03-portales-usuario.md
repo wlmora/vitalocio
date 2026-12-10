@@ -3052,16 +3052,17 @@ Secciones:
    - “Tú + N personas” para grupales.
    - CTA “Solicitar plan a la medida” → `/mi-espacio/solicitudes?intent=member`.
 5. **Explorar experiencias**
-   - Servicios `published` y sesiones futuras con cupo.
-   - `BookingDialog`:
-     - Selector de beneficiario (yo o un pupilo).
-     - Selector opcional de plan (desde `portal_plan_options`).
+   - Servicios `published` y sesiones futuras con cupo, renderizadas por la isla `SessionExplorer` (`client:load`), que llama a `GET /api/portal/availability/service-sessions`.
+   - Cupo: `capacity`/`remaining` en `null` → “Cupo disponible” sin número; `remaining === 0` → “Sin cupo” y botón deshabilitado.
+   - `BookingDialog` (hijo de `SessionExplorer`):
+     - Selector de beneficiario (yo o un pupilo con `can_book` y cuenta activa).
+     - Selector opcional de plan (desde `planOptions` de la misma respuesta; se recargan al cambiar beneficiario). Por defecto “Automático (recomendado)”: es el plan que aplica la base si no se envía `userPlanMemberId` (§10.3).
      - Resumen: servicio, fecha, espacio, cupo, plan aplicado, estado esperado.
-     - Confirmación.
+     - Confirmación en línea (éxito dentro del diálogo + recarga para re-SSR las citas).
    - Si no hay cupo, el botón está deshabilitado y se muestra “Sin cupo”.
 6. **Cancelar**
-   - `CancelDialog` con motivo.
-   - Muestra la anticipación mínima (“Puedes cancelar hasta 24 h antes”).
+   - `CancelDialog` por fila (`client:visible`, botón “Cancelar” como raíz visible) con motivo obligatorio (3–500).
+   - Muestra la anticipación mínima (“Puedes cancelar hasta 24 h antes”) y avisa de que el cupo del plan se libera automáticamente.
    - Si la ventana está cerrada, explica que debe escribir al equipo.
 
 **Gating:** si el perfil no tiene `member`, la página redirige a `/mi-espacio?aviso=modulo`.
@@ -3149,16 +3150,18 @@ Lista de solicitudes:
 
 | Isla | Ruta | Hidratación | Responsabilidad |
 |---|---|---|---|
-| `DependentDialog.vue` | `/mi-espacio/salud` | `client:visible` | Registrar/vincular familiar. |
-| `BookingDialog.vue` | `/mi-espacio/salud` | `client:load` | Reservar sesión, elegir beneficiario/plan. |
-| `SpaceBookingDialog.vue` | `/mi-espacio/espacios` | `client:load` | Reservar espacio y estimar precio. |
-| `CancelDialog.vue` | salud/espacios | `client:visible` | Cancelar con motivo y corte. |
+| `HealthPortal.vue` | `/mi-espacio/salud` | `client:load` | Planes y grupo familiar; aloja `DependentDialog`. |
+| `DependentDialog.vue` | dentro de `HealthPortal` | `client:load` (hijo) | Registrar/vincular familiar. |
+| `SessionExplorer.vue` | `/mi-espacio/salud` | `client:load` | Explorar sesiones con cupo; aloja `BookingDialog`. |
+| `BookingDialog.vue` | dentro de `SessionExplorer` | `client:load` (hijo) | Reservar sesión, elegir beneficiario/plan. |
+| `CancelDialog.vue` | salud (por fila) | `client:visible` | Cancelar con motivo y corte. |
+| `SpaceBookingDialog.vue` | `/mi-espacio/espacios` | `client:load` | Reservar espacio y estimar precio (base 1C.5). |
 | `IntentForm.vue` | `/mi-espacio/solicitudes` | `client:load` | Enviar intención. |
 | `AdminIntentReview.vue` | `/admin/solicitudes` | `client:load` | Revisar y asignar plan. |
 
 Reglas:
 
-- Una isla por página como máximo, salvo salud (diálogos bajo demanda).
+- Una isla por página como máximo, salvo **salud**: allí conviven `HealthPortal` y `SessionExplorer` (`client:load`) más los diálogos bajo demanda (`client:visible`).
 - `AppDialog` nativo; sin `role="dialog"` ni focus trap manual.
 - `useForm()` para errores por campo; `ApiFormError` para 400.
 - `ToastRegion` para éxito/error.
@@ -3315,7 +3318,7 @@ Reglas:
 }
 ```
 
-**Errores:** `409 capacity_exceeded`, `409 plan_exhausted`, `409 conflict`, `409 session_not_bookable`, `403 not_guardian`, `400 plan_not_eligible`.
+**Errores:** `409 capacity_exceeded`, `409 plan_exhausted`, `409 conflict`, `409 session_not_bookable`, `404 session_not_found`, `403 not_guardian`, `400 plan_not_eligible`.
 
 ### 13.6 `POST /api/portal/bookings/space`
 
@@ -3374,7 +3377,10 @@ Reglas:
 
 ### 13.8 `GET /api/portal/availability/service-sessions`
 
-**Query:** `from`, `to`, `serviceId?` (ISO 8601 con offset).
+**Query:** `from`, `to`, `serviceId?`, `beneficiaryProfileId?` (ISO 8601 con offset).
+
+- `serviceId` filtra las sesiones **y** las opciones de plan elegibles para ese servicio (§9.3).
+- `beneficiaryProfileId` (opcional) cambia el beneficiario de `portal_plan_options`; por defecto es el propio usuario. La RPC aplica `can_book_for` → `403 not_guardian`.
 
 **Response 200:**
 
@@ -3395,12 +3401,27 @@ Reglas:
         "bookedCount": 9,
         "remaining": 3
       }
+    ],
+    "planOptions": [
+      {
+        "userPlanMemberId": "b1c2...",
+        "userPlanId": "a0f1...",
+        "planName": "Plan Vital 8",
+        "scope": "individual",
+        "sessionsIncluded": 8,
+        "sessionsUsed": 2,
+        "sessionsRemaining": 6,
+        "expiresOn": "2027-03-31"
+      }
     ]
   }
 }
 ```
 
-**Errores:** `400 range_too_large`, `400 invalid_range`.
+- `capacity`/`remaining` pueden ser `null` (sesión sin cupo fijo): la UI muestra “Cupo disponible” sin número (§9.4).
+- `planOptions` **siempre** viene en la respuesta (vacío si no hay planes elegibles); el primer elemento es el que aplicaría el plan automático (§10.3).
+
+**Errores:** `400 range_too_large`, `400 invalid_range`, `403 not_guardian`.
 
 ### 13.9 `GET /api/portal/availability/spaces`
 
@@ -3428,7 +3449,7 @@ Reglas:
 }
 ```
 
-**Errores:** `400 range_too_large`, `409 space_not_available`, `404 space_not_found`.
+**Errores:** `400 range_too_large`, `400 invalid_range`, `409 space_not_available`, `404 space_not_found`.
 
 ### 13.10 `GET /api/admin/intents`
 
@@ -3504,6 +3525,7 @@ import { z } from 'zod';
 import { guardianRelationshipSchema } from './guardian';
 import { userCategorySchema } from './profile';
 import {
+  isoDateTimeSchema,
   optionalText,
   slugSchema,
   uuidSchema,
@@ -3596,8 +3618,8 @@ export const portalServiceBookingSchema = z.object({
 export const portalSpaceBookingSchema = z
   .object({
     spaceId: uuidSchema,
-    startsAt: z.iso.datetime({ offset: true }),
-    endsAt: z.iso.datetime({ offset: true }),
+    startsAt: isoDateTimeSchema,
+    endsAt: isoDateTimeSchema,
     notes: optionalText(2000),
   })
   .refine(
@@ -3617,8 +3639,8 @@ export const portalBookingCancelSchema = z.object({
 });
 
 const availabilityRangeShape = {
-  from: z.iso.datetime({ offset: true }),
-  to: z.iso.datetime({ offset: true }),
+  from: isoDateTimeSchema,
+  to: isoDateTimeSchema,
 };
 
 function rangeIsOrdered(value: { from: string; to: string }): boolean {
@@ -3639,6 +3661,9 @@ export const portalServiceAvailabilityQuerySchema = z
   .object({
     ...availabilityRangeShape,
     serviceId: uuidSchema.optional(),
+    // Cambia el beneficiario de `portal_plan_options` (§9.3); por defecto,
+    // el usuario actual. La RPC aplica `can_book_for` → `not_guardian`.
+    beneficiaryProfileId: uuidSchema.optional(),
   })
   .refine(rangeIsOrdered, {
     message: 'El rango de fechas es inválido',
@@ -3687,6 +3712,12 @@ export type PortalDependentCreateInput = z.infer<typeof portalDependentCreateSch
 export type PortalServiceBookingInput = z.infer<typeof portalServiceBookingSchema>;
 export type PortalSpaceBookingInput = z.infer<typeof portalSpaceBookingSchema>;
 export type PortalBookingCancelInput = z.infer<typeof portalBookingCancelSchema>;
+export type PortalServiceAvailabilityQuery = z.infer<
+  typeof portalServiceAvailabilityQuerySchema
+>;
+export type PortalSpaceAvailabilityQuery = z.infer<
+  typeof portalSpaceAvailabilityQuerySchema
+>;
 ```
 
 ### 14.2 Cambios en esquemas existentes
@@ -3793,11 +3824,11 @@ Cada subfase cierra con `npm run check` y `npm run build`. Las que tocan SQL añ
 
 **Entregables:**
 
-- `portal_session_availability` y explorador de experiencias.
+- `portal_session_availability` y explorador de experiencias: isla `SessionExplorer.vue` (`client:load`) con `GET /api/portal/availability/service-sessions` (sesiones + `planOptions`).
 - `BookingDialog.vue` y `POST /api/portal/bookings/service-session`.
-- `portal_space_busy_slots`, rejilla de disponibilidad y `SpaceBookingDialog.vue`.
-- `POST /api/portal/bookings/space`.
-- `CancelDialog.vue` y `POST /api/portal/bookings/[id]/cancel`.
+- `portal_space_busy_slots` + `GET /api/portal/availability/spaces`.
+- `SpaceBookingDialog.vue` (estimación COP y `datetime-local` en hora Bogotá) y `POST /api/portal/bookings/space`. **Base sin cablear para 1C.5**, donde entra la rejilla horaria de `/mi-espacio/espacios`.
+- `CancelDialog.vue` (por fila, `client:visible`) y `POST /api/portal/bookings/[id]/cancel`.
 - Plan automático, servicio gratuito, pendiente de pago y liberación de cupo/saldo.
 
 **Verificación:**
@@ -3809,6 +3840,7 @@ Cada subfase cierra con `npm run check` y `npm run build`. Las que tocan SQL añ
 - Solape de espacio → `space_time_conflict`.
 - Cancelación antes/después del corte.
 - `npm run check`, `npm run build`, `npm run db:test:pglite`.
+- Presupuestos: `/mi-espacio/salud` ≤ 180 KB gzip (medido: ≈ 66 KB) y landing 0 `<script>`.
 
 ### 1C.5 — Host partner, corporativo, intenciones y admin
 
@@ -4108,7 +4140,7 @@ npm run build
 | `/` | 0 `<script>` | `grep -c '<script' dist/index.html` → `0`. |
 | `/acceso` | ≤ 120 KB gzip | Suma de JS + CSS de la ruta. |
 | `/mi-espacio` | ≤ 120 KB gzip | SSR; sin isla o isla mínima. |
-| `/mi-espacio/salud` | ≤ 180 KB gzip | `BookingDialog` + `DependentDialog` + `CancelDialog`. |
+| `/mi-espacio/salud` | ≤ 180 KB gzip | `HealthPortal` + `SessionExplorer` (con `BookingDialog`) + `CancelDialog` por fila. |
 | `/mi-espacio/espacios` | ≤ 180 KB gzip | `SpaceBookingDialog` + `CancelDialog`. |
 | `/mi-espacio/solicitudes` | ≤ 150 KB gzip | `IntentForm`. |
 | `/admin/solicitudes` | ≤ 180 KB gzip | `AdminIntentReview`. |

@@ -12,10 +12,12 @@ import type {
   AttendanceStatus,
   BookingStatus,
   BookingType,
+  BusySource,
   EffectivePlanStatus,
   GuardianRelationship,
   PaymentStatus,
   PlanScope,
+  ServiceKind,
   UserCategory,
   UserPlanStatus,
 } from './admin-contract';
@@ -89,4 +91,87 @@ export interface DependentCreateDto {
   relationId: string;
   created: boolean;
   linkedExisting: boolean;
+}
+
+/* --------------------- Disponibilidad y reservas (1C.4) --------------- */
+
+/** Fila de `portal_session_availability` (spec 03 §9.4, §13.8). */
+export interface PortalSessionAvailabilityDto {
+  serviceSessionId: string;
+  serviceId: string;
+  serviceTitle: string;
+  serviceKind: ServiceKind;
+  startsAt: string;
+  endsAt: string;
+  spaceName: string | null;
+  /** `null` = sin cupo fijo; la UI muestra “Cupo disponible” sin número. */
+  capacity: number | null;
+  bookedCount: number;
+  /** `null` cuando no hay cupo fijo; `0` cuando se agotó. */
+  remaining: number | null;
+}
+
+/** Fila de `portal_plan_options` (spec 03 §9.3). */
+export interface PortalPlanOptionDto {
+  userPlanMemberId: string;
+  userPlanId: string;
+  planName: string;
+  scope: PlanScope;
+  sessionsIncluded: number;
+  sessionsUsed: number;
+  sessionsRemaining: number;
+  expiresOn: string;
+}
+
+/**
+ * Fila de `portal_space_busy_slots` (spec 03 §9.5): **sin IDs ni datos de
+ * terceros**, la UI solo pinta “Ocupado”.
+ */
+export interface PortalBusySlotDto {
+  source: BusySource;
+  startsAt: string;
+  endsAt: string;
+}
+
+/** Respuesta de `GET /api/portal/availability/service-sessions` (§13.8). */
+export interface PortalServiceAvailabilityDto {
+  items: PortalSessionAvailabilityDto[];
+  /** Opciones de plan del beneficiario para el `serviceId` consultado. */
+  planOptions: PortalPlanOptionDto[];
+}
+
+/** Respuesta de `GET /api/portal/availability/spaces` (§13.9). */
+export interface PortalSpaceAvailabilityDto {
+  slots: PortalBusySlotDto[];
+}
+
+/** Respuesta de `POST /api/portal/bookings/service-session` (§13.5). */
+export interface PortalServiceBookingResultDto {
+  bookingId: string;
+  status: BookingStatus;
+  paymentStatus: PaymentStatus;
+  /** `null` cuando la sesión la cubre un plan. */
+  paymentAmountCop: number | null;
+  planName: string | null;
+  planSessionsRemaining: number | null;
+  coveredByPlan: boolean;
+}
+
+/** Respuesta de `POST /api/portal/bookings/space` (§13.6). */
+export interface PortalSpaceBookingResultDto {
+  bookingId: string;
+  status: BookingStatus;
+  paymentStatus: PaymentStatus;
+  /** `null` cuando el espacio no tiene tarifa configurada. */
+  paymentAmountCop: number | null;
+}
+
+/** Respuesta de `POST /api/portal/bookings/[id]/cancel` (§13.7). */
+export interface PortalCancelBookingResultDto {
+  bookingId: string;
+  status: BookingStatus;
+  /** `true` si la cancelación liberó el cupo del plan. */
+  planQuotaFreed: boolean;
+  /** Antelación mínima aplicada (minutos), desde `app_settings`. */
+  cutoffMinutes: number | null;
 }

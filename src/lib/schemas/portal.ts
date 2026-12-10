@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isoDateSchema, optionalText, slugSchema } from './common';
+import { isoDateSchema, isoDateTimeSchema, optionalText, slugSchema, uuidSchema } from './common';
 import { guardianRelationshipSchema } from './guardian';
 import { documentTypeSchema, userCategorySchema } from './profile';
 
@@ -12,8 +12,9 @@ import { documentTypeSchema, userCategorySchema } from './profile';
  * - La validación de negocio (categoría, relación, plan, cupo) vive en la
  *   base; Zod solo valida forma y límites.
  *
- * El archivo se amplía por subfase: 1C.2 añade la intención de login;
- * 1C.4/1C.5 añaden reservas, intenciones de portal y filtros admin.
+ * El archivo se amplía por subfase: 1C.2 añadió la intención de login, 1C.4
+ * las reservas y disponibilidad, y 1C.5 añadirá intenciones de portal y
+ * filtros admin.
  */
 
 /**
@@ -64,3 +65,122 @@ export const portalDependentCreateSchema = z
   );
 
 export type PortalDependentCreateInput = z.infer<typeof portalDependentCreateSchema>;
+
+/* ------------------------- Reservas (1C.4) -------------------------- */
+
+/**
+ * `POST /api/portal/bookings/service-session` (spec 03 §13.5, §14.1).
+ *
+ * - `beneficiaryProfileId` omitido → el propio usuario; si es un tercero, la
+ *   RPC exige `can_book_for` (`not_guardian`).
+ * - `userPlanMemberId` omitido → la base aplica el **plan automático**
+ *   (vence antes, luego inicio más antiguo; §10.3). Elegir un plan explícito
+ *   puede fallar con `plan_not_eligible` si el servicio no es cubrible.
+ * - La validación de cupo, estado de la sesión y pertenencia del plan vive
+ *   en la RPC; Zod solo valida la forma.
+ */
+export const portalServiceBookingSchema = z.object({
+  serviceSessionId: uuidSchema,
+  beneficiaryProfileId: uuidSchema.optional().nullable(),
+  userPlanMemberId: uuidSchema.optional().nullable(),
+});
+
+/**
+ * `POST /api/portal/bookings/space` (spec 03 §13.6, §14.1).
+ *
+ * - `startsAt`/`endsAt` son ISO 8601 con offset (la isla envía UTC).
+ * - El refinamiento cubre `endsAt > startsAt`; antelación mínima y duración
+ *   máxima las valida la base (`space_lead_time`, `space_min_duration`,
+ *   `space_max_duration`).
+ */
+export const portalSpaceBookingSchema = z
+  .object({
+    spaceId: uuidSchema,
+    startsAt: isoDateTimeSchema,
+    endsAt: isoDateTimeSchema,
+    notes: optionalText(2000),
+  })
+  .refine(
+    (value) => new Date(value.endsAt).getTime() > new Date(value.startsAt).getTime(),
+    {
+      message: 'La hora de fin debe ser posterior a la de inicio',
+      path: ['endsAt'],
+    },
+  );
+
+/**
+ * `POST /api/portal/bookings/[id]/cancel` (spec 03 §13.7, §14.1).
+ *
+ * El motivo es obligatorio para el usuario (mín. 3); la base además exige
+ * `cancellation_reason_required` y aplica la ventana de cancelación.
+ */
+export const portalBookingCancelSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(3, 'Cuéntanos brevemente por qué cancelas')
+    .max(500),
+});
+
+/** Forma compartida por los dos endpoints de disponibilidad. */
+const availabilityRangeShape = {
+  from: isoDateTimeSchema,
+  to: isoDateTimeSchema,
+};
+
+function rangeIsOrdered(value: { from: string; to: string }): boolean {
+  return new Date(value.to).getTime() > new Date(value.from).getTime();
+}
+
+function rangeWithinDays(value: { from: string; to: string }, days: number): boolean {
+  return (
+    new Date(value.to).getTime() - new Date(value.from).getTime() <=
+    days * 24 * 60 * 60 * 1000
+  );
+}
+
+/**
+ * `GET /api/portal/availability/service-sessions` (spec 03 §13.8, §14.1).
+ *
+ * - `serviceId` filtra por servicio y habilita el filtro de elegibilidad de
+ *   `portal_plan_options` (§9.3).
+ * - `beneficiaryProfileId` cambia el beneficiario de esas opciones de plan
+ *   (por defecto, el usuario actual); la RPC aplica `can_book_for`.
+ */
+export const portalServiceAvailabilityQuerySchema = z
+  .object({
+    ...availabilityRangeShape,
+    serviceId: uuidSchema.optional(),
+    beneficiaryProfileId: uuidSchema.optional(),
+  })
+  .refine(rangeIsOrdered, {
+    message: 'El rango de fechas es inválido',
+    path: ['to'],
+  })
+  .refine((value) => rangeWithinDays(value, 90), {
+    message: 'El rango no puede superar 90 días',
+    path: ['to'],
+  });
+
+/** `GET /api/portal/availability/spaces` (spec 03 §13.9, §14.1). */
+export const portalSpaceAvailabilityQuerySchema = z
+  .object({
+    ...availabilityRangeShape,
+    spaceId: uuidSchema,
+  })
+  .refine(rangeIsOrdered, {
+    message: 'El rango de fechas es inválido',
+    path: ['to'],
+  })
+  .refine((value) => rangeWithinDays(value, 31), {
+    message: 'El rango no puede superar 31 días',
+    path: ['to'],
+  });
+
+export type PortalServiceBookingInput = z.infer<typeof portalServiceBookingSchema>;
+export type PortalSpaceBookingInput = z.infer<typeof portalSpaceBookingSchema>;
+export type PortalBookingCancelInput = z.infer<typeof portalBookingCancelSchema>;
+export type PortalServiceAvailabilityQuery = z.infer<
+  typeof portalServiceAvailabilityQuerySchema
+>;
+export type PortalSpaceAvailabilityQuery = z.infer<typeof portalSpaceAvailabilityQuerySchema>;
