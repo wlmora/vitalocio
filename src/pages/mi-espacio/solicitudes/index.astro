@@ -1,0 +1,312 @@
+---
+import { Inbox, Send } from '@lucide/astro';
+import PortalLayout from '../../../layouts/PortalLayout.astro';
+import StatusBadge from '../../../components/admin/shared/StatusBadge.vue';
+import IntentForm from '../../../components/portal/intents/IntentForm.vue';
+import { formatBogotaDate } from '../../../lib/datetime';
+import {
+  INTENT_STATUS_LABELS,
+  INTENT_STATUS_TONES,
+  USER_CATEGORY_LABELS,
+  USER_CATEGORY_TONES,
+} from '../../../lib/admin-contract';
+import { toPortalIntentDto } from '../../../lib/portal';
+import type { PortalIntentDto } from '../../../lib/portal-contract';
+import { userCategorySchema } from '../../../lib/schemas';
+
+/**
+ * Solicitudes y planes a la medida (spec 03 §12.7, 1C.5).
+ *
+ * - SSR puro con una única isla: `IntentForm` (`client:load`), que envía
+ *   `POST /api/portal/intents`; el listado propio (`portal_intents`, §9.7)
+ *   se resuelve aquí y viaja ya renderizado.
+ * - `?intent=` preselecciona la categoría de interés (misma convención que
+ *   los CTA de `/mi-espacio` y la landing); un valor inválido se ignora.
+ * - Sin edición de intenciones enviadas en 1C: si hay que corregir, se
+ *   envía una nueva y la deduplicación evita ruido (§12.7).
+ * - Sin gating de módulo: cualquier perfil autenticado puede solicitar.
+ */
+
+export const prerender = false;
+
+const supabase = Astro.locals.supabase;
+const profile = Astro.locals.profile;
+
+if (!profile) {
+  return Astro.redirect('/acceso?error=profile');
+}
+
+// Preselección de categoría (?intent=corporate_client, etc.).
+const parsedIntent = userCategorySchema.safeParse(Astro.url.searchParams.get('intent'));
+const initialCategory = parsedIntent.success ? parsedIntent.data : null;
+
+const [intentsResult, servicesResult] = await Promise.all([
+  supabase.rpc('portal_intents'),
+  supabase
+    .from('services')
+    .select('id, title, slug')
+    .eq('status', 'published')
+    .order('title', { ascending: true }),
+]);
+
+const intents: PortalIntentDto[] = intentsResult.data
+  ? intentsResult.data.map(toPortalIntentDto)
+  : [];
+
+const services = (servicesResult.data ?? []).map((service) => ({
+  id: service.id,
+  title: service.title,
+}));
+---
+
+<PortalLayout title="Solicitudes y planes">
+  <div class="page-head">
+    <div>
+      <p class="eyebrow text-brand-cyan-ink">Mi espacio</p>
+      <h1 class="page-head__title">Solicitudes y planes</h1>
+      <p class="page-head__date">
+        Pide un plan o programa a la medida y sigue el estado de tus solicitudes.
+      </p>
+    </div>
+  </div>
+
+  <section class="section" aria-labelledby="section-form">
+    <div class="section__head">
+      <h2 id="section-form" class="section__title">
+        <Send size={18} />
+        Solicitar un plan o programa
+      </h2>
+      <p class="section__note">
+        Cuéntanos qué necesitas; el equipo revisará tu solicitud y te contactará.
+      </p>
+    </div>
+
+    <div class="form-card">
+      <IntentForm client:load services={services} initialCategory={initialCategory} />
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="section-intents">
+    <div class="section__head">
+      <h2 id="section-intents" class="section__title">
+        <Inbox size={18} />
+        Mis solicitudes
+      </h2>
+    </div>
+
+    {
+      intentsResult.error ? (
+        <div class="state state--error" role="alert">
+          <p class="state__title">No pudimos cargar tus solicitudes</p>
+          <a class="state__link" href="/mi-espacio/solicitudes">
+            Intentar de nuevo
+          </a>
+        </div>
+      ) : intents.length === 0 ? (
+        <div class="state">
+          <p class="state__title">Aún no has enviado solicitudes</p>
+          <p class="state__note">
+            Cuando envíes una solicitud, aparecerá aquí con su fecha, categoría
+            y estado.
+          </p>
+        </div>
+      ) : (
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th scope="col">Fecha</th>
+                <th scope="col">Categoría</th>
+                <th scope="col">Servicio</th>
+                <th scope="col">Notas</th>
+                <th scope="col">Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {intents.map((intent) => (
+                <tr>
+                  <td>{formatBogotaDate(intent.createdAt)}</td>
+                  <td>
+                    <StatusBadge
+                      label={USER_CATEGORY_LABELS[intent.category]}
+                      tone={USER_CATEGORY_TONES[intent.category]}
+                    />
+                  </td>
+                  <td>{intent.serviceTitle ?? 'Plan o programa a la medida'}</td>
+                  <td class="table__notes">{intent.notes ?? '—'}</td>
+                  <td>
+                    <StatusBadge
+                      label={INTENT_STATUS_LABELS[intent.status]}
+                      tone={INTENT_STATUS_TONES[intent.status]}
+                      dot
+                    />
+                    {intent.status === 'plan_assigned' && intent.assignedPlanName && (
+                      <p class="table__plan">Plan: {intent.assignedPlanName}</p>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+  </section>
+</PortalLayout>
+
+<style>
+  .page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    margin-block-end: clamp(1.25rem, 3vw, 2rem);
+  }
+
+  .page-head__title {
+    margin: 0.25rem 0 0;
+    font-family: var(--font-display);
+    font-size: var(--text-h3);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .page-head__date {
+    margin: 0.375rem 0 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .section + .section {
+    margin-block-start: clamp(1.75rem, 4vw, 2.5rem);
+  }
+
+  .section__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-block-end: 1rem;
+  }
+
+  .section__title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+    font-family: var(--font-display);
+    font-size: var(--text-body-lg);
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .section__head .section__title {
+    margin: 0;
+  }
+
+  .section__title svg {
+    color: var(--color-brand-cyan-ink);
+  }
+
+  .section__note {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .form-card {
+    padding: 1.25rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-surface);
+  }
+
+  /* ---------- Estados ---------- */
+
+  .state {
+    display: grid;
+    gap: 0.375rem;
+    padding: 1.25rem;
+    border: 1px dashed var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-surface);
+  }
+
+  .state--error {
+    border-style: solid;
+    border-color: color-mix(in oklab, var(--color-feedback-danger-ink) 40%, transparent);
+  }
+
+  .state__title {
+    margin: 0;
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  .state__note {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+  }
+
+  .state__link {
+    justify-self: start;
+    color: var(--color-brand-cyan-ink);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  /* ---------- Listado ---------- */
+
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-surface);
+  }
+
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+  }
+
+  .table th,
+  .table td {
+    padding: 0.75rem 1rem;
+    text-align: start;
+    vertical-align: top;
+    border-block-end: 1px solid var(--color-border-subtle);
+  }
+
+  .table th {
+    color: var(--color-text-secondary);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .table tbody tr:last-child td {
+    border-block-end: 0;
+  }
+
+  .table td {
+    color: var(--color-text-primary);
+  }
+
+  .table__notes {
+    max-width: 22rem;
+    overflow-wrap: anywhere;
+    color: var(--color-text-secondary);
+  }
+
+  .table__plan {
+    margin: 0.375rem 0 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+  }
+</style>

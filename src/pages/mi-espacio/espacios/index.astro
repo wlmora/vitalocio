@@ -1,0 +1,684 @@
+---
+import { Building, CalendarCheck, CalendarDays } from '@lucide/astro';
+import PortalLayout from '../../../layouts/PortalLayout.astro';
+import StatusBadge from '../../../components/admin/shared/StatusBadge.vue';
+import SpacesPortal from '../../../components/portal/spaces/SpacesPortal.vue';
+import CancelDialog from '../../../components/portal/health/CancelDialog.vue';
+import { formatBogotaDateTime, bogotaDate, bogotaMidnightIso } from '../../../lib/datetime';
+import {
+  BOOKING_STATUS_LABELS,
+  BOOKING_STATUS_TONES,
+  PAYMENT_STATUS_LABELS,
+  SPACE_KIND_LABELS,
+  SPACE_KIND_TONES,
+  formatCop,
+} from '../../../lib/admin-contract';
+import type { SpaceKind } from '../../../lib/admin-contract';
+import { toBusySlotDto, toPortalBookingDto } from '../../../lib/portal';
+import type { PortalBookingDto, PortalBusySlotDto } from '../../../lib/portal-contract';
+
+/**
+ * `host_partner` — Espacios y Coworking (spec 03 §12.5, 1C.5).
+ *
+ * - Gating: sin categoría `host_partner` → `/mi-espacio?aviso=modulo`
+ *   (aviso, nunca 403; §12.5 “Gating”).
+ * - Tarjetas de espacios `available` y “Mis reservas de espacio” en SSR
+ *   puro; la única isla es `SpacesPortal` (`client:load`), que aporta el
+ *   selector de fecha/espacio y la rejilla horaria (07:00–20:00, bloques
+ *   de 30 min) con las franjas ocupadas de `portal_space_busy_slots`
+ *   renderizadas en SSR para el día/espacio inicial.
+ * - `SpaceBookingDialog` y `CancelDialog` viajan dentro de las islas
+ *   (máximo una isla por página, §12.9); sin `@supabase/supabase-js` en el
+ *   navegador: todo se resuelve aquí o en `/api/portal/*`.
+ */
+
+export const prerender = false;
+
+const supabase = Astro.locals.supabase;
+const profile = Astro.locals.profile;
+
+if (!profile) {
+  return Astro.redirect('/acceso?error=profile');
+}
+if (!profile.categories.includes('host_partner')) {
+  return Astro.redirect('/mi-espacio?aviso=modulo');
+}
+
+const rawPage = Number.parseInt(Astro.url.searchParams.get('pagina') ?? '1', 10);
+const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+const PAGE_SIZE = 20;
+const offset = (page - 1) * PAGE_SIZE;
+
+// Catálogo de espacios: RLS ya restringe a `status = 'available'`
+// (política `spaces_select_available`); el filtro explícito documenta la
+// intención de la página (§12.5.1).
+const spacesResult = await supabase
+  .from('spaces')
+  .select(
+    'id, slug, name, kind, description, capacity, price_per_hour_cop, price_per_day_cop, min_booking_minutes, amenities',
+  )
+  .eq('status', 'available')
+  .order('name', { ascending: true });
+
+const spaces = spacesResult.data ?? [];
+const firstSpace = spaces[0] ?? null;
+
+// Rejilla inicial (día de hoy en Bogotá) + reservas, en paralelo.
+const today = bogotaDate();
+const gridFrom = bogotaMidnightIso(today);
+const gridTo = new Date(Date.parse(gridFrom) + 24 * 60 * 60 * 1000).toISOString();
+
+const [upcomingResult, historyResult, busyResult] = await Promise.all([
+  supabase.rpc('portal_bookings', { p_scope: 'upcoming', p_limit: 20, p_offset: 0 }),
+  supabase.rpc('portal_bookings', { p_scope: 'history', p_limit: PAGE_SIZE, p_offset: offset }),
+  firstSpace
+    ? supabase.rpc('portal_space_busy_slots', {
+        p_space_id: firstSpace.id,
+        p_from: gridFrom,
+        p_to: gridTo,
+      })
+    : Promise.resolve(null),
+]);
+
+// `portal_bookings` no filtra por tipo en estos scopes: se estrecha aquí a
+// reservas de espacio (§12.5.4). El total del paginador es el del scope.
+const upcomingAll: PortalBookingDto[] = upcomingResult.data
+  ? upcomingResult.data.map(toPortalBookingDto)
+  : [];
+const upcoming = upcomingAll.filter((booking) => booking.bookingType === 'space');
+
+const historyAll: PortalBookingDto[] = historyResult.data
+  ? historyResult.data.map(toPortalBookingDto)
+  : [];
+const history = historyAll.filter((booking) => booking.bookingType === 'space');
+
+// Franjas SSR para el primer espacio; si la RPC falla, la isla arranca en
+// estado de error con su propio botón de reintento (nunca pinta “Libre”
+// sin datos).
+const initialSlots: PortalBusySlotDto[] = busyResult?.data
+  ? busyResult.data.map(toBusySlotDto)
+  : [];
+const initialSlotsFailed = busyResult !== null && busyResult.error !== null;
+
+interface IslandSpace {
+  id: string;
+  name: string;
+  kind: SpaceKind;
+  pricePerHourCop: number | null;
+  pricePerDayCop: number | null;
+  minBookingMinutes: number;
+}
+
+const islandSpaces: IslandSpace[] = spaces.map((space) => ({
+  id: space.id,
+  name: space.name,
+  kind: space.kind,
+  pricePerHourCop: space.price_per_hour_cop,
+  pricePerDayCop: space.price_per_day_cop,
+  minBookingMinutes: space.min_booking_minutes,
+}));
+
+function paymentLabel(booking: PortalBookingDto): string {
+  if (booking.paymentStatus === 'covered_by_plan' && booking.planName) {
+    return `Plan: ${booking.planName}`;
+  }
+  if (booking.paymentStatus === 'unpaid') return 'Pago pendiente';
+  if (booking.paymentStatus === 'partial') return 'Pago parcial';
+  return PAYMENT_STATUS_LABELS[booking.paymentStatus];
+}
+---
+
+<PortalLayout title="Espacios y coworking">
+  <div class="page-head">
+    <div>
+      <p class="eyebrow text-brand-cyan-ink">Módulo host_partner</p>
+      <h1 class="page-head__title">Espacios y coworking</h1>
+      <p class="page-head__date">
+        Consulta la disponibilidad, reserva un espacio y sigue tus reservas.
+      </p>
+    </div>
+  </div>
+
+  <section class="section" aria-labelledby="section-spaces">
+    <div class="section__head">
+      <h2 id="section-spaces" class="section__title">
+        <Building size={18} />
+        Espacios disponibles
+      </h2>
+      <p class="section__note">Consultorios, terrazas y salones publicados.</p>
+    </div>
+
+    {
+      spacesResult.error ? (
+        <div class="state state--error" role="alert">
+          <p class="state__title">No pudimos cargar los espacios</p>
+          <a class="state__link" href="/mi-espacio/espacios">
+            Intentar de nuevo
+          </a>
+        </div>
+      ) : spaces.length === 0 ? (
+        <div class="state">
+          <p class="state__title">No hay espacios publicados en este momento</p>
+          <p class="state__note">
+            Cuando el equipo publique nuevos espacios, aparecerán aquí con su
+            capacidad, amenidades y tarifas.
+          </p>
+        </div>
+      ) : (
+        <div class="spaces">
+          {spaces.map((space) => (
+            <article class="space-card">
+              <div class="space-card__head">
+                <h3 class="space-card__name">{space.name}</h3>
+                <StatusBadge
+                  label={SPACE_KIND_LABELS[space.kind]}
+                  tone={SPACE_KIND_TONES[space.kind]}
+                />
+              </div>
+
+              {space.description && <p class="space-card__desc">{space.description}</p>}
+
+              <ul class="space-card__meta">
+                {space.capacity !== null && (
+                  <li>Hasta {space.capacity} personas</li>
+                )}
+                <li>Duración mínima: {space.min_booking_minutes} min</li>
+                {space.price_per_hour_cop !== null && (
+                  <li>{formatCop(space.price_per_hour_cop)} / hora</li>
+                )}
+                {space.price_per_day_cop !== null && (
+                  <li>{formatCop(space.price_per_day_cop)} / día</li>
+                )}
+                {space.price_per_hour_cop === null && space.price_per_day_cop === null && (
+                  <li>Sin tarifa publicada</li>
+                )}
+              </ul>
+
+              {space.amenities.length > 0 && (
+                <ul class="space-card__tags" aria-label="Amenidades">
+                  {space.amenities.map((amenity) => (
+                    <li class="space-card__tag">{amenity}</li>
+                  ))}
+                </ul>
+              )}
+
+              <a class="space-card__link" href="#disponibilidad">
+                Ver disponibilidad
+              </a>
+            </article>
+          ))}
+        </div>
+      )
+    }
+  </section>
+
+  <section class="section" id="disponibilidad" aria-labelledby="section-grid">
+    <div class="section__head">
+      <h2 id="section-grid" class="section__title">
+        <CalendarDays size={18} />
+        Consultar disponibilidad
+      </h2>
+      <p class="section__note">
+        Elige fecha y espacio; toca una franja libre para reservarla.
+      </p>
+    </div>
+
+    {
+      spaces.length > 0 ? (
+        <SpacesPortal
+          client:load
+          spaces={islandSpaces}
+          today={today}
+          initialSpaceId={firstSpace?.id ?? null}
+          initialSlots={initialSlots}
+          initialSlotsFailed={initialSlotsFailed}
+        />
+      ) : (
+        <div class="state">
+          <p class="state__title">Sin espacios para consultar</p>
+          <p class="state__note">
+            Publica o espera a que haya espacios disponibles para usar la
+            agenda.
+          </p>
+        </div>
+      )
+    }
+  </section>
+
+  <section class="section" aria-labelledby="section-bookings">
+    <div class="section__head">
+      <h2 id="section-bookings" class="section__title">
+        <CalendarCheck size={18} />
+        Mis reservas de espacio
+      </h2>
+    </div>
+
+    {
+      upcomingResult.error || historyResult.error ? (
+        <div class="state state--error" role="alert">
+          <p class="state__title">No pudimos cargar tus reservas de espacio</p>
+          <a class="state__link" href="/mi-espacio/espacios">
+            Intentar de nuevo
+          </a>
+        </div>
+      ) : upcoming.length === 0 && history.length === 0 ? (
+        <div class="state">
+          <p class="state__title">Aún no tienes reservas de espacio</p>
+          <p class="state__note">
+            Elige una franja libre en la agenda y tu reserva aparecerá aquí
+            con su estado e importe.
+          </p>
+        </div>
+      ) : (
+        <>
+          {upcoming.length > 0 && (
+            <div class="block">
+              <h3 class="block__title">Próximas</h3>
+              <ul class="rows">
+                {upcoming.map((booking) => (
+                  <li class="row">
+                    <div class="row__main">
+                      <p class="row__title">{booking.title}</p>
+                      <p class="row__meta">
+                        {formatBogotaDateTime(booking.startsAt)} —{' '}
+                        {formatBogotaDateTime(booking.endsAt)}
+                      </p>
+                      <p class="row__meta">
+                        Importe estimado: {formatCop(booking.paymentAmountCop)} ·{' '}
+                        {paymentLabel(booking)}
+                      </p>
+                    </div>
+                    <div class="row__side">
+                      <StatusBadge
+                        label={BOOKING_STATUS_LABELS[booking.status]}
+                        tone={BOOKING_STATUS_TONES[booking.status]}
+                        dot
+                      />
+                      {(booking.status === 'pending' || booking.status === 'confirmed') && (
+                        <CancelDialog booking={booking} client:visible />
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {history.length > 0 && (
+            <div class="block">
+              <h3 class="block__title">Historial</h3>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Espacio</th>
+                      <th scope="col">Fecha</th>
+                      <th scope="col">Estado</th>
+                      <th scope="col">Cobertura</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {history.map((booking) => (
+                      <tr>
+                        <td>{booking.title}</td>
+                        <td>{formatBogotaDateTime(booking.startsAt)}</td>
+                        <td>
+                          <StatusBadge
+                            label={BOOKING_STATUS_LABELS[booking.status]}
+                            tone={BOOKING_STATUS_TONES[booking.status]}
+                          />
+                        </td>
+                        <td>
+                          {booking.status === 'cancelled'
+                            ? 'Cancelada'
+                            : paymentLabel(booking)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {!upcomingResult.error && !historyResult.error && historyAll.length > 0 && (
+            <nav class="pager" aria-label="Paginación del historial">
+              {page > 1 ? (
+                <a class="pager__link" href={`/mi-espacio/espacios?pagina=${page - 1}`}>
+                  Página anterior
+                </a>
+              ) : (
+                <span class="pager__link pager__link--disabled">Página anterior</span>
+              )}
+              <span class="pager__info">Página {page}</span>
+              {historyAll.length === PAGE_SIZE ? (
+                <a class="pager__link" href={`/mi-espacio/espacios?pagina=${page + 1}`}>
+                  Página siguiente
+                </a>
+              ) : (
+                <span class="pager__link pager__link--disabled">Página siguiente</span>
+              )}
+            </nav>
+          )}
+        </>
+      )
+    }
+  </section>
+</PortalLayout>
+
+<style>
+  .page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    margin-block-end: clamp(1.25rem, 3vw, 2rem);
+  }
+
+  .page-head__title {
+    margin: 0.25rem 0 0;
+    font-family: var(--font-display);
+    font-size: var(--text-h3);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .page-head__date {
+    margin: 0.375rem 0 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .section + .section {
+    margin-block-start: clamp(1.75rem, 4vw, 2.5rem);
+  }
+
+  .section__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-block-end: 1rem;
+  }
+
+  .section__title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+    font-family: var(--font-display);
+    font-size: var(--text-body-lg);
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .section__head .section__title {
+    margin: 0;
+  }
+
+  .section__title svg {
+    color: var(--color-brand-cyan-ink);
+  }
+
+  .section__note {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  /* ---------- Estados ---------- */
+
+  .state {
+    display: grid;
+    gap: 0.375rem;
+    padding: 1.25rem;
+    border: 1px dashed var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-surface);
+  }
+
+  .state--error {
+    border-style: solid;
+    border-color: color-mix(in oklab, var(--color-feedback-danger-ink) 40%, transparent);
+  }
+
+  .state__title {
+    margin: 0;
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  .state__note {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+  }
+
+  .state__link {
+    justify-self: start;
+    color: var(--color-brand-cyan-ink);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  /* ---------- Tarjetas de espacios ---------- */
+
+  .spaces {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  }
+
+  .space-card {
+    display: grid;
+    align-content: start;
+    gap: 0.625rem;
+    min-width: 0;
+    padding: 1.125rem 1.25rem 1.25rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-surface);
+  }
+
+  .space-card__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .space-card__name {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-body-lg);
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  .space-card__desc {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+  }
+
+  .space-card__meta {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--color-text-primary);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .space-card__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .space-card__tag {
+    padding: 0.125rem 0.625rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-pill);
+    background: var(--color-bg-elevated);
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    line-height: 1.6;
+  }
+
+  .space-card__link {
+    justify-self: start;
+    min-height: 2.75rem;
+    display: inline-flex;
+    align-items: center;
+    color: var(--color-brand-cyan-ink);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  /* ---------- Reservas ---------- */
+
+  .block + .block {
+    margin-block-start: 1.5rem;
+  }
+
+  .block__title {
+    margin: 0 0 0.75rem;
+    font-family: var(--font-display);
+    font-size: var(--text-body);
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  .rows {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem 1.125rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-surface);
+  }
+
+  .row__main {
+    display: grid;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .row__side {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .row__title {
+    margin: 0;
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  .row__meta {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-surface);
+  }
+
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+  }
+
+  .table th,
+  .table td {
+    padding: 0.75rem 1rem;
+    text-align: start;
+    vertical-align: top;
+    border-block-end: 1px solid var(--color-border-subtle);
+  }
+
+  .table th {
+    color: var(--color-text-secondary);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .table tbody tr:last-child td {
+    border-block-end: 0;
+  }
+
+  .table td {
+    color: var(--color-text-primary);
+  }
+
+  .pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-block-start: 1rem;
+  }
+
+  .pager__link {
+    min-height: 2.75rem;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 0.875rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-pill);
+    background: var(--color-bg-surface);
+    color: var(--color-text-primary);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .pager__link:hover:not(.pager__link--disabled) {
+    background: var(--color-bg-hover);
+  }
+
+  .pager__link--disabled {
+    color: var(--color-text-muted);
+    cursor: default;
+  }
+
+  .pager__info {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+</style>

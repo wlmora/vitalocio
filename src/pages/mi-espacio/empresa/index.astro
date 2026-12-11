@@ -1,0 +1,485 @@
+---
+import { Briefcase, CalendarClock, Inbox } from '@lucide/astro';
+import PortalLayout from '../../../layouts/PortalLayout.astro';
+import StatusBadge from '../../../components/admin/shared/StatusBadge.vue';
+import { formatBogotaDateOnly, formatBogotaDateTime } from '../../../lib/datetime';
+import {
+  ACTIVITY_STATUS_LABELS,
+  ACTIVITY_STATUS_TONES,
+  CAMPAIGN_STATUS_LABELS,
+  CAMPAIGN_STATUS_TONES,
+} from '../../../lib/admin-contract';
+import type { ActivityStatus, CampaignStatus } from '../../../lib/admin-contract';
+import { toPortalCampaignSummaryDto } from '../../../lib/portal';
+import type { PortalCampaignSummaryDto } from '../../../lib/portal-contract';
+
+/**
+ * `corporate_client` — Portal Corporativo (spec 03 §12.6, 1C.5).
+ *
+ * - SSR puro, sin islas ni JS de página: todo se resuelve aquí con
+ *   `portal_campaign_summary` (§9.6), que ya devuelve solo las campañas y
+ *   actividades de la empresa del perfil en sesión.
+ * - Filas aplanadas por actividad → se agrupan por `campaignId` en SSR
+ *   (decisión 1C.5), con las campañas más recientes primero y sus
+ *   actividades en orden cronológico, incluidas las pasadas.
+ * - Solo lectura: no se muestran asistentes, reservas individuales ni datos
+ *   de otras empresas (§12.6.3).
+ * - Gating: sin categoría `corporate_client` → `/mi-espacio?aviso=modulo`.
+ */
+
+export const prerender = false;
+
+const supabase = Astro.locals.supabase;
+const profile = Astro.locals.profile;
+
+if (!profile) {
+  return Astro.redirect('/acceso?error=profile');
+}
+if (!profile.categories.includes('corporate_client')) {
+  return Astro.redirect('/mi-espacio?aviso=modulo');
+}
+
+const summaryResult = await supabase.rpc('portal_campaign_summary');
+
+interface CampaignGroup {
+  campaignId: string;
+  name: string;
+  status: CampaignStatus;
+  startsOn: string | null;
+  endsOn: string | null;
+  description: string | null;
+  activities: PortalCampaignSummaryDto[];
+}
+
+const campaigns: CampaignGroup[] = [];
+
+if (!summaryResult.error && summaryResult.data) {
+  const byId = new Map<string, CampaignGroup>();
+
+  for (const row of summaryResult.data) {
+    const dto = toPortalCampaignSummaryDto(row);
+    let group = byId.get(dto.campaignId);
+    if (!group) {
+      group = {
+        campaignId: dto.campaignId,
+        name: dto.campaignName,
+        status: dto.campaignStatus as CampaignStatus,
+        startsOn: dto.campaignStartsOn,
+        endsOn: dto.campaignEndsOn,
+        description: dto.campaignDescription,
+        activities: [],
+      };
+      byId.set(dto.campaignId, group);
+    }
+    // Fila sin actividad: la RPC emite una por campaña sin actividades.
+    if (dto.activityId) group.activities.push(dto);
+  }
+
+  // Más recientes primero (§12.6.1); `starts_on` nulo va al final.
+  campaigns.push(
+    ...Array.from(byId.values()).sort((a, b) =>
+      (b.startsOn ?? '').localeCompare(a.startsOn ?? ''),
+    ),
+  );
+
+  for (const group of campaigns) {
+    group.activities.sort((a, b) =>
+      (a.activityStartsAt ?? '').localeCompare(b.activityStartsAt ?? ''),
+    );
+  }
+}
+
+function campaignRange(group: CampaignGroup): string {
+  const from = group.startsOn ? formatBogotaDateOnly(group.startsOn) : '—';
+  const to = group.endsOn ? formatBogotaDateOnly(group.endsOn) : '—';
+  return from === to ? from : `${from} — ${to}`;
+}
+---
+
+<PortalLayout title="Portal corporativo">
+  <div class="page-head">
+    <div>
+      <p class="eyebrow text-brand-cyan-ink">Módulo corporate_client</p>
+      <h1 class="page-head__title">Portal corporativo</h1>
+      <p class="page-head__date">
+        Las campañas y actividades de tu empresa, en un solo lugar.
+      </p>
+    </div>
+    <a class="cta" href="/mi-espacio/solicitudes?intent=corporate_client" data-astro-prefetch>
+      Solicitar una actividad
+    </a>
+  </div>
+
+  <section class="section" aria-labelledby="section-campaigns">
+    <div class="section__head">
+      <h2 id="section-campaigns" class="section__title">
+        <CalendarClock size={18} />
+        Campañas de tu empresa
+      </h2>
+      <p class="section__note">Solo lectura: no incluye asistentes ni reservas individuales.</p>
+    </div>
+
+    {
+      summaryResult.error ? (
+        <div class="state state--error" role="alert">
+          <p class="state__title">No pudimos cargar las campañas de tu empresa</p>
+          <a class="state__link" href="/mi-espacio/empresa">
+            Intentar de nuevo
+          </a>
+        </div>
+      ) : campaigns.length === 0 ? (
+        <div class="state">
+          <p class="state__title">
+            Tu empresa aún no tiene campañas registradas. Escríbenos para
+            activar la primera
+          </p>
+          <a class="state__link" href="/mi-espacio/solicitudes?intent=corporate_client">
+            Solicitar una actividad
+          </a>
+        </div>
+      ) : (
+        <div class="campaigns">
+          {campaigns.map((group) => (
+            <article class="campaign">
+              <div class="campaign__head">
+                <h3 class="campaign__name">{group.name}</h3>
+                <StatusBadge
+                  label={CAMPAIGN_STATUS_LABELS[group.status]}
+                  tone={CAMPAIGN_STATUS_TONES[group.status]}
+                  dot
+                />
+              </div>
+
+              <p class="campaign__range">{campaignRange(group)}</p>
+              {group.description && <p class="campaign__desc">{group.description}</p>}
+
+              <h4 class="campaign__subtitle">Actividades</h4>
+              {group.activities.length === 0 ? (
+                <p class="campaign__empty">Sin actividades registradas aún.</p>
+              ) : (
+                <ul class="rows">
+                  {group.activities.map((activity) => (
+                    <li class="row">
+                      <div class="row__main">
+                        <p class="row__title">{activity.activityTitle}</p>
+                        <p class="row__meta">
+                          {formatBogotaDateTime(activity.activityStartsAt ?? '')}
+                          {activity.locationName ? ` · ${activity.locationName}` : ''}
+                        </p>
+                        {activity.serviceTitle && (
+                          <p class="row__meta">Servicio: {activity.serviceTitle}</p>
+                        )}
+                      </div>
+                      <div class="row__side">
+                        <StatusBadge
+                          label={ACTIVITY_STATUS_LABELS[
+                            (activity.activityStatus ?? 'scheduled') as ActivityStatus
+                          ]}
+                          tone={ACTIVITY_STATUS_TONES[
+                            (activity.activityStatus ?? 'scheduled') as ActivityStatus
+                          ]}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </article>
+          ))}
+        </div>
+      )
+    }
+  </section>
+
+  <section class="section" aria-labelledby="section-cta">
+    <div class="cta-card">
+      <h2 id="section-cta" class="cta-card__title">
+        <Inbox size={18} />
+        ¿Necesitas una actividad para tu empresa?
+      </h2>
+      <p class="cta-card__note">
+        Cuéntanos qué necesitas; el equipo revisará tu solicitud y te contactará.
+      </p>
+      <a
+        class="cta cta--block"
+        href="/mi-espacio/solicitudes?intent=corporate_client"
+        data-astro-prefetch
+      >
+        <Briefcase size={16} />
+        Solicitar una actividad
+      </a>
+    </div>
+  </section>
+</PortalLayout>
+
+<style>
+  .page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    margin-block-end: clamp(1.25rem, 3vw, 2rem);
+  }
+
+  .page-head__title {
+    margin: 0.25rem 0 0;
+    font-family: var(--font-display);
+    font-size: var(--text-h3);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .page-head__date {
+    margin: 0.375rem 0 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .cta {
+    min-height: 2.75rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    padding: 0 1rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill);
+    background: var(--color-action-primary);
+    color: var(--color-action-primary-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: none;
+    touch-action: manipulation;
+    transition:
+      background-color 160ms var(--ease-organic),
+      color 160ms var(--ease-organic);
+  }
+
+  .cta:hover {
+    background: var(--color-action-primary-hover);
+  }
+
+  .cta:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .cta--block {
+    justify-self: start;
+  }
+
+  .section + .section {
+    margin-block-start: clamp(1.75rem, 4vw, 2.5rem);
+  }
+
+  .section__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-block-end: 1rem;
+  }
+
+  .section__title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+    font-family: var(--font-display);
+    font-size: var(--text-body-lg);
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .section__head .section__title {
+    margin: 0;
+  }
+
+  .section__title svg {
+    color: var(--color-brand-cyan-ink);
+  }
+
+  .section__note {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  /* ---------- Estados ---------- */
+
+  .state {
+    display: grid;
+    gap: 0.375rem;
+    justify-items: start;
+    padding: 1.25rem;
+    border: 1px dashed var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-surface);
+  }
+
+  .state--error {
+    border-style: solid;
+    border-color: color-mix(in oklab, var(--color-feedback-danger-ink) 40%, transparent);
+  }
+
+  .state__title {
+    margin: 0;
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  .state__link {
+    color: var(--color-brand-cyan-ink);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  /* ---------- Campañas ---------- */
+
+  .campaigns {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .campaign {
+    display: grid;
+    align-content: start;
+    gap: 0.625rem;
+    min-width: 0;
+    padding: 1.125rem 1.25rem 1.25rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-surface);
+  }
+
+  .campaign__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .campaign__name {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-body-lg);
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  .campaign__range {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .campaign__desc {
+    margin: 0;
+    color: var(--color-text-primary);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+  }
+
+  .campaign__subtitle {
+    margin: 0.5rem 0 0;
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text-secondary);
+  }
+
+  .campaign__empty {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  /* ---------- Filas de actividades ---------- */
+
+  .rows {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.875rem 1rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-elevated);
+  }
+
+  .row__main {
+    display: grid;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .row__side {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .row__title {
+    margin: 0;
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  .row__meta {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+  }
+
+  /* ---------- CTA ---------- */
+
+  .cta-card {
+    display: grid;
+    gap: 0.625rem;
+    justify-items: start;
+    padding: 1.25rem 1.5rem;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-elevated);
+  }
+
+  .cta-card__title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-body-lg);
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  .cta-card__title svg {
+    color: var(--color-brand-cyan-ink);
+  }
+
+  .cta-card__note {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+  }
+</style>
