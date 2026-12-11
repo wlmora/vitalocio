@@ -15,6 +15,8 @@ import type {
   BusySource,
   EffectivePlanStatus,
   GuardianRelationship,
+  IntentSource,
+  IntentStatus,
   PaymentStatus,
   PlanScope,
   ServiceKind,
@@ -61,16 +63,27 @@ export interface PortalPlanDto {
   membersCount: number;
 }
 
-/** Fila de `portal_intents` (solo lectura desde el portal). */
+/** Fila de `portal_intents` (solo lectura desde el portal; spec 03 §9.7, §13.3). */
 export interface PortalIntentDto {
   intentId: string;
   category: UserCategory;
   serviceTitle: string | null;
   serviceSlug: string | null;
   notes: string | null;
-  status: 'new' | 'reviewing' | 'plan_assigned' | 'closed' | 'withdrawn';
+  status: IntentStatus;
+  source: IntentSource;
   assignedPlanName: string | null;
+  reviewedAt: string | null;
   createdAt: string;
+  updatedAt: string;
+}
+
+/** Respuesta de `POST /api/portal/intents` (spec 03 §13.2). */
+export interface PortalIntentCreateResultDto {
+  intentId: string;
+  status: IntentStatus;
+  /** `true` cuando `user_record_intent` devolvió una intención ya existente. */
+  deduplicated: boolean;
 }
 
 /** Vínculo familiar visible: `dependent` = pupilo a cargo; `guardian` = acudiente propio. */
@@ -174,4 +187,67 @@ export interface PortalCancelBookingResultDto {
   planQuotaFreed: boolean;
   /** Antelación mínima aplicada (minutos), desde `app_settings`. */
   cutoffMinutes: number | null;
+}
+
+/* ------------------- Corporativo e intenciones (1C.5) ----------------- */
+
+/**
+ * Fila de `portal_campaign_summary` (spec 03 §9.6): una por actividad de la
+ * empresa (o una por campaña sin actividades, con `activityId` nulo). La
+ * página `/mi-espacio/empresa` agrupa por `campaignId` en SSR.
+ */
+export interface PortalCampaignSummaryDto {
+  campaignId: string;
+  campaignName: string;
+  campaignStatus: string;
+  campaignStartsOn: string | null;
+  campaignEndsOn: string | null;
+  campaignDescription: string | null;
+  activityId: string | null;
+  activityTitle: string | null;
+  activityStatus: string | null;
+  activityStartsAt: string | null;
+  activityEndsAt: string | null;
+  locationName: string | null;
+  serviceTitle: string | null;
+}
+
+/**
+ * Fila de `v_intent_detail` para el admin (spec 03 §8.1, §13.10).
+ *
+ * Vive aquí (y no en `admin-contract.ts`) porque las intenciones son
+ * dominio del portal: el mismo tipo consumen `GET /api/admin/intents` y la
+ * isla `IntentsManager.vue` (decisión 1C.5, §13.1).
+ */
+export interface AdminIntentDto {
+  id: string;
+  profileId: string;
+  profileName: string;
+  profileEmail: string | null;
+  category: UserCategory | null;
+  serviceTitle: string | null;
+  serviceSlug: string | null;
+  notes: string | null;
+  source: IntentSource;
+  status: IntentStatus;
+  adminNotes: string | null;
+  assignedUserPlanId: string | null;
+  assignedPlanName: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Respuesta paginada de `GET /api/admin/intents` (spec 03 §13.10). */
+export interface AdminIntentListDto {
+  items: AdminIntentDto[];
+  page: number;
+  perPage: number;
+  total: number;
+}
+
+/** Respuesta de `PATCH /api/admin/intents/[id]` (spec 03 §13.11). */
+export interface AdminIntentUpdateResultDto {
+  intentId: string;
+  status: IntentStatus;
 }

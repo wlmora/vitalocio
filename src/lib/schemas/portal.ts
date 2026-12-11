@@ -13,8 +13,8 @@ import { documentTypeSchema, userCategorySchema } from './profile';
  *   base; Zod solo valida forma y límites.
  *
  * El archivo se amplía por subfase: 1C.2 añadió la intención de login, 1C.4
- * las reservas y disponibilidad, y 1C.5 añadirá intenciones de portal y
- * filtros admin.
+ * las reservas y disponibilidad, y 1C.5 las intenciones de portal y los
+ * filtros/ediciones admin (§14.1).
  */
 
 /**
@@ -122,6 +122,69 @@ export const portalBookingCancelSchema = z.object({
     .max(500),
 });
 
+/* ---------------------- Intenciones (1C.5) --------------------------- */
+
+/** Estados de `user_intents` (spec 03 §14.1, §10.1). */
+export const intentStatusSchema = z.enum([
+  'new',
+  'reviewing',
+  'plan_assigned',
+  'closed',
+  'withdrawn',
+]);
+
+/** Origen de la intención: login, portal o alta administrativa. */
+export const intentSourceSchema = z.enum(['login', 'portal', 'admin']);
+
+/**
+ * `POST /api/portal/intents` (spec 03 §13.2, §14.1).
+ *
+ * - Al menos un objetivo: categoría, servicio o notas (la RPC lo exige con
+ *   `intent_target_required`).
+ * - La deduplicación (misma intención `new` en los últimos 10 minutos) la
+ *   decide `user_record_intent`; aquí solo se da forma.
+ */
+export const portalIntentCreateSchema = z
+  .object({
+    category: userCategorySchema.optional().nullable(),
+    serviceId: uuidSchema.optional().nullable(),
+    serviceSlug: slugSchema.optional().nullable(),
+    notes: optionalText(2000),
+  })
+  .refine(
+    (value) =>
+      Boolean(
+        value.category ||
+          value.serviceId ||
+          value.serviceSlug ||
+          (value.notes && value.notes.trim().length > 0),
+      ),
+    {
+      message: 'Cuéntanos qué servicio o modalidad te interesa',
+      path: ['notes'],
+    },
+  );
+
+/** `GET /api/admin/intents` (spec 03 §13.10): estado, categoría, texto, página. */
+export const adminIntentFiltersSchema = z.object({
+  status: intentStatusSchema.optional(),
+  category: userCategorySchema.optional(),
+  q: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  perPage: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+/**
+ * `PATCH /api/admin/intents/[id]` (spec 03 §13.11): siempre lleva estado;
+ * `adminNotes` vacío o ausente conserva las notas actuales (la RPC hace
+ * `coalesce`), igual que `assignedUserPlanId`.
+ */
+export const adminIntentUpdateSchema = z.object({
+  status: intentStatusSchema,
+  adminNotes: optionalText(2000),
+  assignedUserPlanId: uuidSchema.optional().nullable(),
+});
+
 /** Forma compartida por los dos endpoints de disponibilidad. */
 const availabilityRangeShape = {
   from: isoDateTimeSchema,
@@ -177,6 +240,9 @@ export const portalSpaceAvailabilityQuerySchema = z
     path: ['to'],
   });
 
+export type PortalIntentCreateInput = z.infer<typeof portalIntentCreateSchema>;
+export type AdminIntentFiltersInput = z.infer<typeof adminIntentFiltersSchema>;
+export type AdminIntentUpdateInput = z.infer<typeof adminIntentUpdateSchema>;
 export type PortalServiceBookingInput = z.infer<typeof portalServiceBookingSchema>;
 export type PortalSpaceBookingInput = z.infer<typeof portalSpaceBookingSchema>;
 export type PortalBookingCancelInput = z.infer<typeof portalBookingCancelSchema>;

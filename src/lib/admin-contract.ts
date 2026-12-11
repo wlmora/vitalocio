@@ -28,6 +28,8 @@ export type SpaceStatus = Enums['space_status'];
 export type PlanScope = Enums['plan_scope'];
 export type CampaignStatus = Enums['campaign_status'];
 export type ActivityStatus = Enums['activity_status'];
+export type IntentStatus = Enums['intent_status'];
+export type IntentSource = Enums['intent_source'];
 export type BookingType = Enums['booking_type'];
 export type AttendanceStatus = Enums['attendance_status'];
 export type PaymentStatus = Enums['payment_status'];
@@ -652,6 +654,31 @@ export const ACTIVITY_STATUS_TONES: Record<ActivityStatus, 'info' | 'success' | 
   scheduled: 'info',
   completed: 'success',
   cancelled: 'neutral',
+};
+
+export const INTENT_STATUS_LABELS: Record<IntentStatus, string> = {
+  new: 'Nueva',
+  reviewing: 'En revisión',
+  plan_assigned: 'Plan asignado',
+  closed: 'Cerrada',
+  withdrawn: 'Retirada',
+};
+
+export const INTENT_STATUS_TONES: Record<
+  IntentStatus,
+  'warning' | 'info' | 'success' | 'neutral'
+> = {
+  new: 'warning',
+  reviewing: 'info',
+  plan_assigned: 'success',
+  closed: 'neutral',
+  withdrawn: 'neutral',
+};
+
+export const INTENT_SOURCE_LABELS: Record<IntentSource, string> = {
+  login: 'Inicio de sesión',
+  portal: 'Portal',
+  admin: 'Administración',
 };
 
 export const SERVICE_KIND_LABELS: Record<ServiceKind, string> = {

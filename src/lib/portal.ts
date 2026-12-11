@@ -1,6 +1,7 @@
 import type { APIContext, APIRoute } from 'astro';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { ApiHttpError, apiRoute, assertSameOrigin } from './api';
+import { mapPostgresError, sanitizeSearchTerm } from './admin';
 import type {
   AccountStatus,
   AttendanceStatus,
@@ -9,6 +10,8 @@ import type {
   BusySource,
   EffectivePlanStatus,
   GuardianRelationship,
+  IntentSource,
+  IntentStatus,
   PaymentStatus,
   PlanScope,
   ServiceKind,
@@ -16,12 +19,17 @@ import type {
   UserPlanStatus,
 } from './admin-contract';
 import { BOOKING_STATUS_LABELS, PAYMENT_STATUS_LABELS } from './admin-contract';
+import type { Database } from './database.types';
 import type {
+  AdminIntentDto,
+  AdminIntentListDto,
   DependentCreateDto,
   PortalBookingDto,
   PortalBusySlotDto,
+  PortalCampaignSummaryDto,
   PortalCancelBookingResultDto,
   PortalFamilyMemberDto,
+  PortalIntentCreateResultDto,
   PortalIntentDto,
   PortalPlanDto,
   PortalPlanOptionDto,
@@ -29,6 +37,8 @@ import type {
   PortalSessionAvailabilityDto,
   PortalSpaceBookingResultDto,
 } from './portal-contract';
+import { adminIntentFiltersSchema, type AdminIntentFiltersInput } from './schemas';
+import type { SupabaseServerClient } from './supabase';
 /**
  * Utilidades de servidor de los endpoints `/api/portal/*` (spec 03 §13.1).
  *
@@ -41,6 +51,9 @@ import type {
  *   del portal al contrato estándar; el orden de la spec es: token en el
  *   mensaje → `error.code` → `internal_error`. Los detalles solo van al log.
  * - Mappers fila → DTO camelCase para las páginas SSR de `/mi-espacio/*`.
+ * - Las intenciones son dominio del portal (§13.1): aquí viven además los
+ *   mappers de `portal_campaign_summary`, `portal_intents` y
+ *   `v_intent_detail`, y el listado admin de `GET /api/admin/intents`.
  */
 
 type PortalProfile = NonNullable<APIContext['locals']['profile']>;
@@ -144,6 +157,8 @@ const TOKEN_RULES: Record<
     fields: { _: ['Un perfil no puede ser su propio acudiente'] },
   },
   service_not_found: { code: 'not_found', message: 'Servicio no encontrado' },
+  intent_not_found: { code: 'not_found', message: 'No encontramos la solicitud' },
+  plan_not_found: { code: 'not_found', message: 'No encontramos el plan indicado' },
   intent_target_required: {
     code: 'validation_error',
     message: 'Revisa los datos enviados',
@@ -358,9 +373,12 @@ type IntentRow = {
   service_title: string | null;
   service_slug: string | null;
   notes: string | null;
-  status: PortalIntentDto['status'];
+  status: IntentStatus;
+  source: IntentSource;
   assigned_plan_name: string | null;
+  reviewed_at: string | null;
   created_at: string;
+  updated_at: string;
 };
 
 export function toPortalIntentDto(row: IntentRow): PortalIntentDto {
@@ -371,8 +389,11 @@ export function toPortalIntentDto(row: IntentRow): PortalIntentDto {
     serviceSlug: row.service_slug,
     notes: row.notes,
     status: row.status,
+    source: row.source,
     assignedPlanName: row.assigned_plan_name,
+    reviewedAt: row.reviewed_at,
     createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -589,4 +610,160 @@ export function toCancelBookingResultDto(raw: unknown): PortalCancelBookingResul
     planQuotaFreed: readBoolean(record, 'plan_quota_freed', CANCEL_RESULT_MSG),
     cutoffMinutes: readNumberOrNull(record, 'cutoff_minutes', CANCEL_RESULT_MSG),
   };
+}
+
+/* --------------- Intenciones y corporativo (1C.5) ------------------- */
+
+type CampaignSummaryRow = {
+  campaign_id: string;
+  campaign_name: string;
+  campaign_status: string;
+  campaign_starts_on: string | null;
+  campaign_ends_on: string | null;
+  campaign_description: string | null;
+  activity_id: string | null;
+  activity_title: string | null;
+  activity_status: string | null;
+  activity_starts_at: string | null;
+  activity_ends_at: string | null;
+  location_name: string | null;
+  service_title: string | null;
+};
+
+/** Fila de `portal_campaign_summary` (spec 03 §9.6): una por actividad. */
+export function toPortalCampaignSummaryDto(row: CampaignSummaryRow): PortalCampaignSummaryDto {
+  return {
+    campaignId: row.campaign_id,
+    campaignName: row.campaign_name,
+    campaignStatus: row.campaign_status,
+    campaignStartsOn: row.campaign_starts_on,
+    campaignEndsOn: row.campaign_ends_on,
+    campaignDescription: row.campaign_description,
+    activityId: row.activity_id,
+    activityTitle: row.activity_title,
+    activityStatus: row.activity_status,
+    activityStartsAt: row.activity_starts_at,
+    activityEndsAt: row.activity_ends_at,
+    locationName: row.location_name,
+    serviceTitle: row.service_title,
+  };
+}
+
+/** Fila de `v_intent_detail` (spec 03 §8.1): todas las columnas de la vista. */
+type IntentDetailRow = Database['public']['Views']['v_intent_detail']['Row'];
+
+/**
+ * Columnas de `toAdminIntentDto()` (literal único; concatenar con `+` pierde
+ * el tipo literal, verificado en 1B.6–1B.8).
+ */
+export const INTENT_DETAIL_SELECT =
+  'id, profile_id, profile_name, profile_email, category, service_id, service_title, service_slug, notes, source, status, admin_notes, assigned_user_plan_id, assigned_plan_name, reviewed_by, reviewed_by_name, reviewed_at, created_at, updated_at';
+
+export function toAdminIntentDto(row: IntentDetailRow): AdminIntentDto | null {
+  // La vista es inner join sobre `profiles`: sin id no es una fila usable.
+  if (!row.id) return null;
+
+  return {
+    id: row.id,
+    profileId: row.profile_id ?? '',
+    profileName: row.profile_name ?? '—',
+    profileEmail: row.profile_email,
+    category: row.category,
+    serviceTitle: row.service_title,
+    serviceSlug: row.service_slug,
+    notes: row.notes,
+    source: row.source ?? 'login',
+    status: row.status ?? 'new',
+    adminNotes: row.admin_notes,
+    assignedUserPlanId: row.assigned_user_plan_id,
+    assignedPlanName: row.assigned_plan_name,
+    reviewedAt: row.reviewed_at,
+    createdAt: row.created_at ?? '',
+    updatedAt: row.updated_at ?? '',
+  };
+}
+
+/**
+ * Respuesta de `POST /api/portal/intents` (spec 03 §13.2).
+ *
+ * `user_record_intent` devuelve solo el `uuid` (§10.1); el estado y el flag
+ * de dedupe se leen de la fila propia:
+ *
+ * - Un alta nueva nace con `created_at = updated_at = now()` (la tabla no
+ *   tiene trigger de `INSERT`, solo `set_user_intents_updated_at` en
+ *   `UPDATE`).
+ * - El dedupe de 10 minutos reutiliza la fila existente y su `UPDATE` deja
+ *   `updated_at > created_at`, así que esa diferencia identifica exactamente
+ *   una intención deduplicada: **no es un error** (§13.2), se devuelve el
+ *   mismo id con `deduplicated: true`.
+ */
+export async function loadIntentCreateResult(
+  supabase: SupabaseServerClient,
+  intentId: string,
+): Promise<PortalIntentCreateResultDto> {
+  const { data, error } = await supabase
+    .from('user_intents')
+    .select('status, created_at, updated_at')
+    .eq('id', intentId)
+    .maybeSingle();
+
+  if (error) throw mapPortalError(error);
+  if (!data) throw new ApiHttpError('internal_error', 'No pudimos registrar tu solicitud');
+
+  return {
+    intentId,
+    status: data.status,
+    deduplicated: data.updated_at !== data.created_at,
+  };
+}
+
+/** Parsea el query de `GET /api/admin/intents`; inválido → defaults (§13.10). */
+export function parseAdminIntentFilters(searchParams: URLSearchParams): AdminIntentFiltersInput {
+  const parsed = adminIntentFiltersSchema.safeParse({
+    status: searchParams.get('status') ?? undefined,
+    category: searchParams.get('category') ?? undefined,
+    q: searchParams.get('q') ?? undefined,
+    page: searchParams.get('page') ?? undefined,
+    perPage: searchParams.get('perPage') ?? undefined,
+  });
+  return parsed.success ? parsed.data : adminIntentFiltersSchema.parse({});
+}
+
+/**
+ * `GET /api/admin/intents`: listado paginado/filtrado sobre
+ * `v_intent_detail` (spec 03 §8.1, §13.10). La búsqueda cubre persona,
+ * correo, servicio y notas.
+ */
+export async function listAdminIntents(
+  supabase: SupabaseServerClient,
+  filters: AdminIntentFiltersInput,
+): Promise<AdminIntentListDto> {
+  let query = supabase
+    .from('v_intent_detail')
+    .select(INTENT_DETAIL_SELECT, { count: 'exact' });
+
+  if (filters.status) query = query.eq('status', filters.status);
+  if (filters.category) query = query.eq('category', filters.category);
+
+  const term = sanitizeSearchTerm(filters.q ?? '');
+  if (term.length > 0) {
+    query = query.or(
+      `profile_name.ilike.%${term}%,profile_email.ilike.%${term}%,service_title.ilike.%${term}%,notes.ilike.%${term}%`,
+    );
+  }
+
+  const from = (filters.page - 1) * filters.perPage;
+  const { data, error, count } = await query
+    .order('created_at', { ascending: false, nullsFirst: false })
+    .range(from, from + filters.perPage - 1);
+
+  if (error) throw mapPostgresError(error);
+
+  const items: AdminIntentDto[] = [];
+  for (const row of data ?? []) {
+    const dto = toAdminIntentDto(row);
+    if (dto) items.push(dto);
+  }
+
+  return { items, page: filters.page, perPage: filters.perPage, total: count ?? 0 };
 }
