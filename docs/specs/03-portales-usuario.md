@@ -97,6 +97,10 @@ El resultado es un portal `/mi-espacio` con módulos por categoría, reservas de
 | `/mi-espacio` (inicio) | ≤ **120 KB gzip** | SSR sin isla o isla mínima. |
 | Módulos `/mi-espacio/*` | ≤ **180 KB gzip** | Una isla por página como máximo. |
 | Bundle cliente | Sin `@supabase/supabase-js` | `grep -R "@supabase/supabase-js" dist/client`. |
+| `/admin/solicitudes` | ≤ **180 KB gzip** | `IntentsManager` + CSS de la ruta. |
+
+Todo lo anterior se automatiza con `npm run build && npm run check:budgets`
+(`scripts/check-budgets.mjs`; detalles en §17.1 y §17.4).
 
 ---
 
@@ -2940,7 +2944,7 @@ export const POST: APIRoute = portalRoute(
 | `/mi-espacio/espacios` | `host_partner` | SSR | `SpaceBookingDialog`, `CancelDialog` | Rejilla de disponibilidad. |
 | `/mi-espacio/empresa` | `corporate_client` | SSR | Ninguna | Campañas y actividades. |
 | `/mi-espacio/solicitudes` | todas | SSR + Vue | `IntentForm` | Formulario y lista. |
-| `/admin/solicitudes` | admin | SSR + Vue | `AdminIntentReview` | Bandeja de intenciones. |
+| `/admin/solicitudes` | admin | SSR + Vue | `IntentsManager` | Bandeja de intenciones. |
 
 Todas las páginas del portal:
 
@@ -3136,13 +3140,14 @@ Lista de solicitudes:
 - Nueva entrada en el menú de `AdminLayout`, sección “Operación”, icono `Inbox`.
 - Tabla filtrable por estado, categoría y texto.
 - Columnas: fecha, persona, categoría, servicio, notas, estado, plan asignado.
-- Acción “Revisar” abre `AdminIntentReview`:
-  - Cambiar estado (`reviewing`, `plan_assigned`, `closed`, `withdrawn`).
-  - Añadir notas internas.
-  - Enlazar un `user_plan` existente.
+- Acción “Revisar” abre el panel integrado en **`IntentsManager.vue`** (decisión 13, §20.1):
+  - Cambiar estado entre `new`, `reviewing`, `plan_assigned` y `closed` (decisión 14); `withdrawn` solo se muestra si la fila ya lo tiene.
+  - Añadir notas internas (`admin_notes`, ≤ 2000 caracteres).
+  - Enlazar un `user_plan` existente del titular; en cliente se exige plan si el estado es `plan_assigned`.
   - Guardar con `PATCH /api/admin/intents/[id]`.
-- Acción “Asignar plan” reutiliza `/admin/planes` con el titular precargado; al terminar, actualiza la intención a `plan_assigned`.
-- Tarjeta en `/admin` con “N solicitudes nuevas”.
+- Acción “Asignar plan” reutiliza `/admin/planes?holder=<profile_id>&intent=<intent_id>`: la página precarga el titular y, tras crear el paquete, vincula la intención (`plan_assigned` + `assigned_user_plan_id`).
+- Tarjeta en `/admin` con “N solicitudes nuevas” (`user_intents.status = 'new'`).
+- SSR con `listAdminIntents()` (mismo código que `GET /api/admin/intents`); si el SSR falla, la isla recarga al montar y ofrece reintento (patrón 1B.5).
 
 **Permisos:** solo admin. El endpoint revalida rol con `adminRoute`.
 
@@ -3157,7 +3162,7 @@ Lista de solicitudes:
 | `CancelDialog.vue` | salud (por fila) | `client:visible` | Cancelar con motivo y corte. |
 | `SpaceBookingDialog.vue` | `/mi-espacio/espacios` | `client:load` | Reservar espacio y estimar precio (base 1C.5). |
 | `IntentForm.vue` | `/mi-espacio/solicitudes` | `client:load` | Enviar intención. |
-| `AdminIntentReview.vue` | `/admin/solicitudes` | `client:load` | Revisar y asignar plan. |
+| `IntentsManager.vue` | `/admin/solicitudes` | `client:load` | Listado + revisión y asignación de plan (una sola isla, decisión 13). |
 
 Reglas:
 
@@ -3849,8 +3854,9 @@ Cada subfase cierra con `npm run check` y `npm run build`. Las que tocan SQL añ
 - `/mi-espacio/espacios` completo e historial.
 - `/mi-espacio/empresa` con `portal_campaign_summary`.
 - `/mi-espacio/solicitudes` con `IntentForm.vue`.
-- `/admin/solicitudes`, `GET/PATCH /api/admin/intents`, `AdminIntentReview.vue`.
+- `/admin/solicitudes`, `GET/PATCH /api/admin/intents`, `IntentsManager.vue` (listado + revisión en una isla).
 - Entrada de menú “Operación → Solicitudes” y tarjeta en el dashboard.
+- `/admin/planes?holder=&intent=`: titular precargado y vínculo automático de la intención al crear el paquete.
 - `admin_review_intent` y `v_intent_detail`.
 
 **Verificación:**
@@ -3860,6 +3866,9 @@ Cada subfase cierra con `npm run check` y `npm run build`. Las que tocan SQL añ
 - Un `member` no ve campañas.
 - El admin revisa una intención y la enlaza a un plan.
 - `npm run check`, `npm run build`, `npm run db:test:pglite`.
+
+**Estado (cierre 1C.6): completado.** `npm run check` 0 errores (114 archivos),
+`npm run build` completo, `npm run db:test:pglite` 133 PASS / 0 FAIL.
 
 ### 1C.6 — QA, accesibilidad y cierre
 
@@ -3880,6 +3889,33 @@ Cada subfase cierra con `npm run check` y `npm run build`. Las que tocan SQL añ
 - `/acceso` ≤ 120 KB; módulos ≤ 180 KB.
 - Sin `any`, hex fuera de `global.css` ni `dark:` en componentes.
 - Cierre documentado.
+
+**Resultados (1C.6): completado.** Evidencia del 11/12/2026:
+
+- **Comandos:** `npm run check` → 0 errores / 0 warnings / 0 hints (114 archivos,
+  `astro check` + `vue-tsc --noEmit`); `npm run build` → completo; `npm run db:test:pglite`
+  → **133 PASS, 0 FAIL** (78 core + 55 portal).
+- **Presupuestos (`npm run check:budgets`, nuevo):** `/` 0 `<script>`;
+  `/acceso` 15.2 KB; `/mi-espacio` 13.6 KB; `/mi-espacio/salud` 67.0 KB;
+  `/mi-espacio/espacios` 62.5 KB; `/mi-espacio/solicitudes` 55.0 KB;
+  `/admin/solicitudes` 65.5 KB (presupuestos 120/120/180/180/150/180 KB).
+- **Bundle cliente:** sin `@supabase/supabase-js`, sin `SUPABASE_SERVICE_ROLE_KEY`
+  y sin `zod` en `dist/client` (54 archivos revisados).
+- **Privacidad:** todas las páginas de `/mi-espacio/*` y `/admin/*` con
+  `export const prerender = false`; `Cache-Control: private, no-store` aplicado
+  por el middleware a `/admin`, `/api/admin`, `/api/auth`, `/api/portal`,
+  `/auth/`, `/mi-espacio` y `/acceso`.
+- **CSRF:** toda mutación pasa por `adminRoute()`/`portalRoute()`
+  (`assertSameOrigin` en mutación) o llama `assertSameOrigin()` directamente
+  (`otp`, `verify`, `signout`).
+- **Greps §17.4:** 0 `any`, 0 hex fuera de `global.css`, 0 `dark:`, 0
+  `@ts-ignore`/`@ts-expect-error`/`as unknown as` en `src`.
+- **Accesibilidad de las vistas nuevas:** `IntentsManager` usa `FormField`
+  (label + `aria-describedby` + `aria-invalid`), `DataTable` con `caption`,
+  región enfocable y `aria-busy`, `StatusBadge` con texto (nunca solo color),
+  `AppDialog` nativo (`<dialog>` + `showModal`), `ToastRegion` y errores con
+  `role="alert"`; objetivos táctiles ≥ 44 px y `prefers-reduced-motion`
+  respetado en los estilos propios.
 
 ---
 
@@ -4125,9 +4161,10 @@ El arnés debe sembrar:
 npm run db:test:pglite
 npm run check
 npm run build
+npm run check:budgets   # presupuestos gzip + greps del bundle (§17.1, §17.4)
 ```
 
-**Criterio de cierre:** los tres comandos en verde y el reporte de PGlite con 133 PASS.
+**Criterio de cierre:** los cuatro comandos en verde y el reporte de PGlite con 133 PASS.
 
 ---
 
@@ -4143,7 +4180,7 @@ npm run build
 | `/mi-espacio/salud` | ≤ 180 KB gzip | `HealthPortal` + `SessionExplorer` (con `BookingDialog`) + `CancelDialog` por fila. |
 | `/mi-espacio/espacios` | ≤ 180 KB gzip | `SpaceBookingDialog` + `CancelDialog`. |
 | `/mi-espacio/solicitudes` | ≤ 150 KB gzip | `IntentForm`. |
-| `/admin/solicitudes` | ≤ 180 KB gzip | `AdminIntentReview`. |
+| `/admin/solicitudes` | ≤ 180 KB gzip | `IntentsManager` (decisión 13). |
 
 **Reglas:**
 
@@ -4152,6 +4189,12 @@ npm run build
 - `client:visible` para islas bajo el pliegue; `client:load` solo para la acción principal.
 - Una isla por página, salvo salud (diálogos bajo demanda).
 - Las consultas pesadas se resuelven en SSR; las islas solo piden datos al interactuar.
+
+**Cómo se mide (automatizado):** `npm run build && npm run check:budgets`
+(`scripts/check-budgets.mjs`) suma el gzip de `scripts`/`styles` de cada ruta en
+el manifiesto de build + el cierre de imports de sus islas (más el renderer de
+Vue), verifica 0 `<script>` en la landing y hace los greps de §17.3/§17.4 sobre
+`dist/client`. Sale con código 1 ante cualquier incumplimiento.
 
 ### 17.2 Rendimiento de base de datos
 
@@ -4206,9 +4249,17 @@ grep -R "@supabase/supabase-js" dist/client || true
 grep -c '<script' dist/index.html
 ```
 
+Estos greps del bundle y de presupuestos están automatizados en
+`npm run check:budgets` (`scripts/check-budgets.mjs`); los greps de fuente
+(`any`, hex, `dark:`) se ejecutan a mano o desde el CI.
+
 ---
 
 ## 18. Criterios de aceptación (Definition of Done)
+
+> **Estado del cierre (1C.6, 11/12/2026):** todos los criterios de §18.1–§18.5
+> en verde; evidencia en §15 «1C.6 — Resultados». §18.6 se cumple con la
+> actualización de este documento.
 
 ### 18.1 Build y calidad
 
@@ -4307,6 +4358,9 @@ grep -c '<script' dist/index.html
 10. **Las escrituras del usuario pasan solo por RPCs**; no hay políticas directas de `INSERT/UPDATE/DELETE` sobre `bookings`, `profiles`, `guardian_relations` ni `user_plans`.
 11. **Lecturas enriquecidas y agregados mediante RPCs `SECURITY DEFINER` acotadas**, no ampliando RLS de `bookings`/`services`.
 12. **Vincular dependientes solo a perfiles `unclaimed`.** Nunca se secuestra una cuenta activa.
+13. **`/admin/solicitudes` usa una sola isla `IntentsManager.vue`** (listado + panel de revisión en el mismo componente) en lugar de un `AdminIntentReview.vue` aparte: respeta la regla «una isla por página» de §12.9 y evita un segundo *hydration boundary* con estado compartido.
+14. **Estados que el admin puede fijar: `new`, `reviewing`, `plan_assigned`, `closed`.** `withdrawn` sigue en el enum y en filtros/etiquetas, pero el panel no lo ofrece para asignar: solo se conserva si la fila ya lo tiene. En cliente, fijar `plan_assigned` exige un `user_plan` vinculado.
+15. **El alta de plan desde una solicitud viaja por query params:** `/admin/planes?holder=<profile_id>&intent=<intent_id>` precarga el titular y, tras crear el paquete, hace `PATCH /api/admin/intents/[id]` a `plan_assigned`. Si ese PATCH falla, el paquete sigue creado y se avisa al admin para completar el vínculo desde Solicitudes.
 
 ### 20.2 Pendientes operativas (no bloquean 1C)
 
@@ -4365,10 +4419,10 @@ src/lib/portal-intents.ts
 src/layouts/PortalLayout.astro
 
 src/pages/mi-espacio/index.astro
-src/pages/mi-espacio/salud.astro
-src/pages/mi-espacio/espacios.astro
-src/pages/mi-espacio/empresa.astro
-src/pages/mi-espacio/solicitudes.astro
+src/pages/mi-espacio/salud/index.astro
+src/pages/mi-espacio/espacios/index.astro
+src/pages/mi-espacio/empresa/index.astro
+src/pages/mi-espacio/solicitudes/index.astro
 
 src/pages/api/portal/intents.ts
 src/pages/api/portal/dependents.ts
@@ -4387,11 +4441,12 @@ src/components/portal/BookingDialog.vue
 src/components/portal/SpaceBookingDialog.vue
 src/components/portal/CancelDialog.vue
 src/components/portal/IntentForm.vue
-src/components/admin/solicitudes/AdminIntentReview.vue
+src/components/admin/intents/IntentsManager.vue
 
 scripts/pglite/lib.mjs
 scripts/pglite/test-core.mjs
 scripts/pglite/test-portal.mjs
+scripts/check-budgets.mjs
 ```
 
 ### Modificados
@@ -4409,11 +4464,19 @@ src/lib/schemas/auth.ts         # next opcional
 src/lib/schemas/index.ts        # export portal
 src/layouts/AdminLayout.astro   # entrada /admin/solicitudes
 src/pages/admin/index.astro     # tarjeta de solicitudes
+src/pages/admin/planes/index.astro # ?holder= + ?intent=
+src/components/admin/plans/PlanAssignmentPanel.vue # titular precargado y vínculo de intención
+src/lib/api-contract.ts         # comentario sin la palabra reservada
 src/lib/database.types.ts       # regenerado
-package.json                    # db:test:pglite compuesto
+package.json                    # db:test:pglite compuesto + check:budgets
 ```
 
 ## Anexo B — Checklist de revisión de código
+
+> **Nota de cierre (1C.6):** los puntos de RLS y RPC de esta lista están
+> cubiertos por la matriz de aserciones de §16.2 (`npm run db:test:pglite`,
+> 133 PASS) y los de fuente/bundle por §17.4 y `npm run check:budgets`. Las
+> casillas se marcan durante la revisión de código concreta de cada PR.
 
 - [ ] `anon` no tiene acceso a ninguna tabla, vista ni RPC del portal.
 - [ ] `user_intents` y `app_settings` tienen RLS activa.

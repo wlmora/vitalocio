@@ -20,6 +20,7 @@ import type {
   UserListDto,
   UserProfileDto,
 } from '../../../lib/admin-contract';
+import type { AdminIntentUpdateResultDto } from '../../../lib/portal-contract';
 import { ApiRequestError, useApi } from '../../../lib/composables/useApi';
 import { useConfirm } from '../../../lib/composables/useConfirm';
 import { useDialog } from '../../../lib/composables/useDialog';
@@ -53,7 +54,16 @@ import type { DataTableColumn } from '../shared/types';
 const props = defineProps<{
   initial: PlanAssignmentListDto | null;
   planOptions: PlanOption[];
+  /** Titular precargado desde `?holder=` (spec 03 §12.8). */
+  initialHolder?: UserProfileDto | null;
+  /** Intención que recibirá el paquete creado (`?intent=`). */
+  intentId?: string | null;
 }>();
+
+/** Copia editable del titular precargado: sobrevive a los resets del alta. */
+const holderSeed = ref<UserProfileDto | null>(props.initialHolder ?? null);
+/** Intención pendiente de vincular tras crear el paquete. */
+const pendingIntentId = ref<string | null>(props.intentId ?? null);
 
 const { filters, apply, reset } = useUrlFilters({
   q: '',
@@ -349,6 +359,8 @@ let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
 const labelToHolderId = computed(() => {
   const map = new Map<string, UserProfileDto>();
+  // El titular precargado por `?holder=` entra sin depender de una búsqueda.
+  if (holderSeed.value) map.set(labelOf(holderSeed.value), holderSeed.value);
   for (const item of holderResults.value) map.set(labelOf(item), item);
   return map;
 });
@@ -515,13 +527,14 @@ async function refreshPlans(): Promise<void> {
 
 function resetCreateForm(): void {
   createForm.values.planId = '';
-  createForm.values.holderLabel = '';
+  // El titular de `?holder=` se conserva: es el motivo de la llegada aquí.
+  createForm.values.holderLabel = holderSeed.value ? labelOf(holderSeed.value) : '';
   createForm.values.startsOn = bogotaDate();
   createForm.values.expiresOn = '';
   createForm.values.sessionsIncluded = '';
   createForm.values.notes = '';
   createForm.values.priceCop = '';
-  holderResults.value = [];
+  holderResults.value = holderSeed.value ? [holderSeed.value] : [];
   members.value = [];
   memberLabel.value = '';
   memberResults.value = [];
@@ -585,12 +598,34 @@ async function createAssignment(): Promise<void> {
       notes: v.notes.trim() || null,
     };
 
-    await mutationApi.request<PlanAssignmentDto>('/api/admin/plan-assignments', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    });
+    const created = await mutationApi.request<PlanAssignmentDto>(
+      '/api/admin/plan-assignments',
+      {
+        method: 'POST',
+        body: JSON.stringify(body),
+      },
+    );
     closeCreate();
-    toast.success('Paquete asignado');
+
+    // 1C.5-B2: venido de `/admin/solicitudes?intent=`, el paquete creado
+    // queda vinculado a la intención en `plan_assigned`.
+    const intentId = pendingIntentId.value;
+    if (intentId !== null) {
+      try {
+        await mutationApi.request<AdminIntentUpdateResultDto>(`/api/admin/intents/${intentId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'plan_assigned', assignedUserPlanId: created.id }),
+        });
+        pendingIntentId.value = null;
+        toast.success('Paquete asignado y solicitud vinculada');
+      } catch {
+        toast.error(
+          'Paquete creado, pero no pudimos vincularlo a la solicitud. Hazlo desde Solicitudes.',
+        );
+      }
+    } else {
+      toast.success('Paquete asignado');
+    }
     await load();
   });
 }
@@ -682,6 +717,14 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
           Nueva asignación
         </button>
       </header>
+
+      <!-- Aviso del flujo 1C.5-B2: llegada desde /admin/solicitudes -->
+      <p v-if="holderSeed" class="flow-notice" role="status">
+        Solicitud en curso: el titular
+        <strong>{{ holderSeed.firstName }} {{ holderSeed.lastName }}</strong>
+        está precargado.
+        <a class="flow-notice__link" href="/admin/solicitudes">Volver a Solicitudes</a>
+      </p>
 
       <div class="chips" role="group" aria-label="Alertas rápidas">
         <button
@@ -906,6 +949,10 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
         >
           {{ createForm.submitError.value }}
         </div>
+
+        <p v-if="pendingIntentId" class="intent-hint" role="status">
+          Al asignar, este paquete quedará vinculado a la solicitud que estás revisando.
+        </p>
 
         <FormField
           label="Paquete"
@@ -1580,6 +1627,37 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
   border-radius: var(--radius-sm);
   background: var(--color-feedback-danger-surface);
   color: var(--color-feedback-danger-ink);
+  font-size: var(--text-sm);
+}
+
+/* Aviso del flujo desde /admin/solicitudes (1C.5-B2). */
+.flow-notice {
+  margin: 0 0 1rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.flow-notice strong {
+  color: var(--color-text-primary);
+}
+
+.flow-notice__link {
+  color: var(--color-brand-cyan-ink);
+  font-weight: 600;
+}
+
+.intent-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
   font-size: var(--text-sm);
 }
 

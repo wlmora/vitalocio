@@ -3,6 +3,7 @@ import {
   CalendarClock,
   CalendarDays,
   ClipboardList,
+  Inbox,
   Megaphone,
   UserPlus,
 } from '@lucide/astro';
@@ -12,7 +13,7 @@ import { bogotaDate, formatBogotaDateOnly, formatBogotaDateTime } from '../../li
 /**
  * Dashboard de `/admin` (spec 02 §11.1): SSR puro, sin islas.
  *
- * Seis consultas en paralelo; cada tarjeta degrada por separado (estado de
+ * Siete consultas en paralelo; cada tarjeta degrada por separado (estado de
  * error con reintento) para que un fallo parcial no deje la página en blanco.
  * Los estados vacíos explican qué pasó y qué hacer, nunca una tabla vacía.
  */
@@ -32,6 +33,7 @@ const [
   activePlansCountResult,
   expiringPlansResult,
   activeCampaignsCountResult,
+  newIntentsCountResult,
 ] = await Promise.all([
   // Próximas reservas: fecha efectiva coalesce(sesión, actividad, reserva).
   supabase
@@ -75,6 +77,12 @@ const [
     .from('corporate_campaigns')
     .select('id', { count: 'exact', head: true })
     .eq('status', 'active'),
+
+  // Solicitudes nuevas: intenciones sin revisar (spec 03 §12.8).
+  supabase
+    .from('user_intents')
+    .select('id', { count: 'exact', head: true })
+    .eq('status', 'new'),
 ]);
 
 const upcoming = upcomingResult.error ? null : (upcomingResult.data ?? []);
@@ -91,6 +99,9 @@ const expiringPlans = expiringPlansResult.error ? null : (expiringPlansResult.da
 const activeCampaigns = activeCampaignsCountResult.error
   ? null
   : (activeCampaignsCountResult.count ?? 0);
+const newIntents = newIntentsCountResult.error
+  ? null
+  : (newIntentsCountResult.count ?? 0);
 
 const todayLabel = new Intl.DateTimeFormat('es-CO', {
   timeZone: 'America/Bogota',
@@ -328,6 +339,36 @@ function labelOr(raw: string | null, labels: Record<string, string>, fallback: s
             </p>
             <a class="card__link" href="/admin/campanas">
               Ver campañas
+            </a>
+          </>
+        )
+      }
+    </section>
+
+    <!-- Solicitudes nuevas (spec 03 §12.8) -->
+    <section class="card" aria-labelledby="card-intents">
+      <h2 id="card-intents" class="card__title">
+        <Inbox size={18} aria-hidden="true" />
+        Solicitudes nuevas
+      </h2>
+      {
+        newIntents === null ? (
+          <div class="card__error" role="alert">
+            <p>No pudimos cargar este dato.</p>
+            <a class="card__retry" href="/admin">
+              Reintentar
+            </a>
+          </div>
+        ) : (
+          <>
+            <p class="stat">{newIntents}</p>
+            <p class="card__note">
+              {newIntents === 0
+                ? 'No hay intenciones sin revisar: todo al día.'
+                : 'Intenciones registradas que esperan revisión y asignación de plan.'}
+            </p>
+            <a class="card__link" href="/admin/solicitudes">
+              Revisar solicitudes
             </a>
           </>
         )

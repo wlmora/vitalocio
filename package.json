@@ -18,6 +18,7 @@
     "db:reset": "supabase db reset",
     "db:test": "supabase test db",
     "db:test:pglite": "node scripts/pglite/test.mjs",
+    "check:budgets": "node scripts/check-budgets.mjs",
     "astro": "astro"
   },
   "dependencies": {

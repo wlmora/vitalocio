@@ -2,13 +2,14 @@
 import PlansManager from '../../../components/admin/plans/PlansManager.vue';
 import PlanAssignmentPanel from '../../../components/admin/plans/PlanAssignmentPanel.vue';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { PROFILE_SELECT, toProfileDto } from '../../../lib/admin';
 import {
   listPlanAssignments,
   listPlans,
   parsePlanAssignmentFilters,
   parsePlanPageFilters,
 } from '../../../lib/admin-plans';
-import type { NameOption, PlanOption } from '../../../lib/admin-contract';
+import type { NameOption, PlanOption, UserProfileDto } from '../../../lib/admin-contract';
 
 /**
  * `/admin/planes` (spec 02 §11.1): SSR del catálogo y de las asignaciones
@@ -20,6 +21,8 @@ import type { NameOption, PlanOption } from '../../../lib/admin-contract';
  * - Si un SSR falla, su isla reintenta al montar (patrón de 1B.5).
  * - `services` alimenta el formulario de planes; `planOptions` el selector
  *   de la nueva asignación (solo planes activos, recargado al abrirlo).
+ * - `?holder=` (1C.5-B2) precarga el titular y `?intent=` hace que el paquete
+ *   creado se vincule a esa intención (`plan_assigned`).
  * - No hay datos semilla: todo lo que no exista responde vacío.
  */
 
@@ -65,6 +68,43 @@ const planOptions: PlanOption[] = (planRows.data ?? []).map((row) => ({
   priceCop: row.price_cop,
   maxMembers: row.max_members,
 }));
+
+// 1C.5-B2: enlace desde `/admin/solicitudes`. Un uuid malformado se ignora;
+// la intención solo se vincula si pertenece al titular indicado.
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const rawHolder = Astro.url.searchParams.get('holder');
+const rawIntent = Astro.url.searchParams.get('intent');
+const holderId = rawHolder && UUID_PATTERN.test(rawHolder) ? rawHolder : null;
+const intentId = rawIntent && UUID_PATTERN.test(rawIntent) ? rawIntent : null;
+
+let initialHolder: UserProfileDto | null = null;
+let linkedIntentId: string | null = null;
+
+if (holderId !== null || intentId !== null) {
+  const [holderResult, intentResult] = await Promise.all([
+    holderId !== null
+      ? supabase.from('profiles').select(PROFILE_SELECT).eq('id', holderId).maybeSingle()
+      : Promise.resolve(null),
+    intentId !== null
+      ? supabase.from('user_intents').select('id, profile_id').eq('id', intentId).maybeSingle()
+      : Promise.resolve(null),
+  ]);
+
+  if (holderResult !== null) {
+    if (holderResult.error) console.warn('[admin/planes] titular:', holderResult.error.message);
+    else if (holderResult.data) initialHolder = toProfileDto(holderResult.data);
+  }
+
+  if (intentResult !== null) {
+    if (intentResult.error) console.warn('[admin/planes] intención:', intentResult.error.message);
+    else if (
+      intentResult.data &&
+      (holderId === null || intentResult.data.profile_id === holderId)
+    ) {
+      linkedIntentId = intentResult.data.id;
+    }
+  }
+}
 ---
 
 <AdminLayout title="Planes">
@@ -79,7 +119,13 @@ const planOptions: PlanOption[] = (planRows.data ?? []).map((row) => ({
   </header>
 
   <div class="stack">
-    <PlanAssignmentPanel client:load initial={initialAssignments} planOptions={planOptions} />
+    <PlanAssignmentPanel
+      client:load
+      initial={initialAssignments}
+      planOptions={planOptions}
+      initialHolder={initialHolder}
+      intentId={linkedIntentId}
+    />
     <PlansManager client:load initial={initialPlans} services={services} />
   </div>
 </AdminLayout>

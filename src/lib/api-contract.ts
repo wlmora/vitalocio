@@ -31,7 +31,7 @@ export type ApiError = {
   };
 };
 
-/** Todos los códigos válidos, para validar sin `any` al parsear respuestas. */
+/** Todos los códigos válidos, para validar sin tipos abiertos al parsear respuestas. */
 export const API_ERROR_CODES: readonly ApiErrorCode[] = [
   'validation_error',
   'unauthorized',

@@ -1,0 +1,65 @@
+---
+import IntentsManager from '../../../components/admin/intents/IntentsManager.vue';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { listAdminIntents, parseAdminIntentFilters } from '../../../lib/portal';
+import type { AdminIntentListDto } from '../../../lib/portal-contract';
+
+/**
+ * `/admin/solicitudes` (spec 03 §12.8): listado SSR de `v_intent_detail` +
+ * isla `client:load` `IntentsManager` con filtros, paginación y revisión.
+ *
+ * El SSR comparte `listAdminIntents()` con `GET /api/admin/intents`, así que
+ * la primera página y los filtros son idénticos con y sin JS. Si el SSR
+ * falla, se pasa `initial = null` y la isla reintenta al montar (patrón 1B.5).
+ */
+
+export const prerender = false;
+
+const filters = parseAdminIntentFilters(Astro.url.searchParams);
+
+let initial: AdminIntentListDto | null = null;
+try {
+  initial = await listAdminIntents(Astro.locals.supabase, filters);
+} catch (error) {
+  console.warn('[admin/solicitudes] listado SSR no disponible:', error);
+}
+---
+
+<AdminLayout title="Solicitudes">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow text-brand-cyan-ink">Operación</p>
+      <h1 class="page-head__title">Solicitudes</h1>
+    </div>
+    <p class="page-head__desc">
+      Intenciones registradas por las personas: revisa, anota y asigna su plan a la medida.
+    </p>
+  </header>
+
+  <IntentsManager client:load initial={initial} />
+</AdminLayout>
+
+<style>
+  .page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    margin-block-end: clamp(1.25rem, 3vw, 2rem);
+  }
+
+  .page-head__title {
+    margin: 0.25rem 0 0;
+    font-family: var(--font-display);
+    font-size: var(--text-h3);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .page-head__desc {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+</style>
