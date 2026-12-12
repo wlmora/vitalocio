@@ -15,10 +15,10 @@ VitalOcio se construirá como una landing estática ultrarrápida con Astro 7 y 
 
 La arquitectura se apoya en cinco principios:
 
-1. **Zero-JS por defecto:** la landing se renderiza en build; ningún componente se hidrata en la primera fase.
+1. **Zero-JS por defecto, con dos excepciones acotadas:** la landing se renderiza en build y ningún componente se hidrata. Excepción 1: un micro-script inline (reveal al hacer scroll con `IntersectionObserver` + loader diferido del WebComponent `img-auto-parallax` del Hero, importado tras `load` + `requestIdleCallback`; < 3 KB gzip inicial) validado por `landingRevealGuard` en cada build. Excepción 2: el único chunk diferido permitido es el de `img-auto-parallax` (≤ 130 KB gzip), cargado fuera del camino crítico; el `<picture>` estático del Hero (`fetchpriority="high"`) pinta la imagen al instante y el WebComponent solo se superpone tras `parallax-ready`.
 2. **Tokens semánticos, no colores sueltos:** los componentes consumen tokens; la paleta cruda vive únicamente en `src/styles/global.css`.
 3. **Tema nativo y moderno:** `light-dark()` con `color-scheme`, clases `.light` / `.dark` en `<html>` y superficies forzadas para secciones oscuras.
-4. **Rendimiento como requisito de diseño:** una sola imagen LCP por breakpoint, fuentes self-hosted y cero JavaScript en la landing.
+4. **Rendimiento como requisito de diseño:** una sola imagen LCP por breakpoint, fuentes self-hosted y JavaScript casi nulo en la landing (solo el reveal, sin hidratación ni terceros).
 5. **Accesibilidad desde el primer componente:** contraste AA, foco visible, objetivos táctiles de 44 px y respeto por `prefers-reduced-motion`.
 
 La implementación fue **aprobada el 2026-11-25** con los activos reales y las respuestas a §18. Las Fases 1–6 se ejecutan de forma incremental, validando `npm run check` y `npm run build` al cierre de cada una.
@@ -217,7 +217,10 @@ vitalocio/
 │   │   │   ├── Header.astro
 │   │   │   └── Footer.astro
 │   │   ├── sections/
+│   │   │   ├── EcosystemBento.astro
+│   │   │   ├── FinalCta.astro
 │   │   │   ├── Hero.astro
+│   │   │   ├── HowItWorks.astro
 │   │   │   └── ManifestoBand.astro
 │   │   └── ui/
 │   │       ├── Badge.astro
@@ -267,7 +270,7 @@ Carpetas futuras, no creadas en esta fase:
 ### 5.3 Modelo de renderizado
 
 - **Landing y UI Kit:** SSG. Astro genera HTML estático en `dist/`. No hay `prerender = false` en esta fase.
-- **JavaScript de landing:** 0 KB. No se usan directivas `client:*`, analítica ni scripts de terceros.
+- **JavaScript de landing:** ≤ 3 KB gzip inicial (solo un micro-script inline: reveal + loader diferido de `img-auto-parallax`) + ≤ 130 KB gzip diferidos (el chunk del WebComponent tras idle). No se usan directivas `client:*`, analítica ni scripts de terceros.
 - **UI Kit:** puede incluir un script inline pequeño para el selector de tema; ese JavaScript no se comparte con la landing.
 - **Vue:** la dependencia y la configuración quedan preparadas, pero la integración `@astrojs/vue` no se registra en `astro.config.ts` hasta que exista la primera isla real. Astro incluye el entrypoint cliente de cada renderer en el bundle aunque no haya islas, por lo que registrarla ahora emitiría un chunk de Vue sin uso. Verificado: sin renderers, `dist/` no contiene archivos `.js`.
 - **SSR futuro:** cuando existan portales privados, se añadirá un adaptador y rutas con `prerender = false`; la landing seguirá siendo estática.
@@ -728,7 +731,7 @@ Reglas de movimiento:
 - Solo se animan `transform` y `opacity`; nunca `width`, `height`, `top` o `left`.
 - Los glows de botones se implementan con pseudo-elemento y `opacity`, no con transición de `box-shadow`.
 - `prefers-reduced-motion: reduce` desactiva animaciones y transiciones, y fuerza `scroll-behavior: auto`.
-- No hay parallax, autoplay ni animaciones ligadas al scroll en esta fase.
+- La única excepción de movimiento es el parallax 3D diferido del Hero vía `img-auto-parallax` (se superpone tras `load` + idle y `parallax-ready`): sin autoplay, inerte con `prefers-reduced-motion` y sin ligarse al scroll salvo como fallback táctil del trigger `auto`.
 - Los halos no se colocan detrás de texto sin verificar contraste.
 
 ### 7.7 Estructura de `global.css`
@@ -807,8 +810,19 @@ Orden obligatorio:
   padding-block: var(--spacing-section);
 }
 
+/* Encabezados de sección compartidos (.section-head*) */
+
 @keyframes halo-drift { /* ... */ }
 @keyframes wave-drift { /* ... */ }
+
+/* 6. Efectos luminosos y movimiento */
+/* --ease-expo: cubic-bezier(0.16, 1, 0.3, 1) (entrada editorial) */
+/* .light-cove + .light-cove__aurora (--animate-cove / cove-drift) */
+/* .card-glow (borde luminoso; hover solo en @media (hover: hover)) */
+/* .reveal-up (estado oculto bajo html.js-reveal; reveal-up-rise) */
+@keyframes cove-drift { /* ... */ }
+@keyframes beacon-ping { /* ... */ }
+@keyframes reveal-up-rise { /* ... */ }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -817,6 +831,7 @@ Orden obligatorio:
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+  /* Aurora estática y .reveal-up visible (sin ocultamiento) */
 }
 ```
 
@@ -1068,8 +1083,9 @@ Propuesta editorial preliminar, sujeta a validación en `02-landing-page.md`:
 - **Eyebrow:** “Salud, prevención y ocio creativo”.
 - **H1:** “Tu vitalidad merece un espacio para florecer.”
 - **Lead:** “Experiencias, programas y espacios que combinan cuidado, creatividad y comunidad para que vivir bien sea parte de tu rutina.”
-- **CTA principal:** “Conoce VitalOcio” → `/#manifiesto`.
-- **CTA secundario:** no se publica hasta tener un destino real (agenda, contacto o experiencias). No se usan enlaces muertos.
+- **CTA principal:** “Conoce VitalOcio” → `/#manifiesto`, con `shadow-glow-cyan`.
+- **CTA secundario:** “Quiero empezar” → `/acceso?intent=member` (destino real del portal). No se usan enlaces muertos.
+- **Badge:** píldora luminosa con punto cian animado (`beacon-ping`) sobre el eyebrow.
 
 Reglas:
 
@@ -1085,7 +1101,7 @@ Reglas:
 - El H1 es el único `h1` de la página.
 - El contraste del texto se verifica con el scrim, no con la imagen original.
 - El CTA tiene área táctil ≥ 44 px y foco visible.
-- La imagen no se anima ni tiene parallax.
+- La imagen estática no se anima; su capa `img-auto-parallax` (diferida, tras `load` + idle) añade profundidad 3D solo tras `parallax-ready` y nunca se pinta sin JS o con `prefers-reduced-motion`.
 - El Hero no bloquea el scroll ni usa `100vh` sin fallback.
 - El LCP esperado es la imagen o el H1; ambos deben aparecer por debajo de 2.5 s en Lighthouse mobile.
 
@@ -1142,6 +1158,23 @@ El copy es una propuesta; se valida con el equipo antes de publicar. No se inclu
 - Los pilares no existen todavía en `brand.ts`; se incorporarán con la spec de portafolio y no se renderizan aquí.
 - No hay CTA dentro de la banda; el CTA vive en el Hero y en el Header.
 - No hay formulario, newsletter ni captura de datos.
+
+### 10.5 Composición completa de la landing (renovación 2026-12)
+
+Orden de `src/pages/index.astro`, todo estático salvo el micro-script de reveal:
+
+1. **`Hero.astro`** — badge luminoso (`beacon-ping`), H1 editorial, lead, CTA primario con `shadow-glow-cyan` y CTA secundario a `/acceso?intent=member`. Entrada CSS escalonada con `reveal-up-rise` + `--ease-expo`. Sobre el `<picture>` estático (LCP) se superpone la capa `<img-auto-parallax>` diferida (URLs `getImage()` en `data-desktop-src`/`data-mobile-src`; visible solo con `data-live` tras `parallax-ready`; el scrim `z-index: 1` queda por encima y protege el contraste AA; inerte con `prefers-reduced-motion`).
+2. **`ManifestoBand.astro`** — contenido con `reveal-up` y `--reveal-delay`.
+3. **`EcosystemBento.astro`** — grid bento “Ecosistema VitalOcio” con 3 tarjetas `card-glow` enteras como `<a>`: Salud personal/familiar (`/acceso?intent=member`), Coworking y terraza (`/acceso?intent=host_partner`) y Programas corporativos (`/acceso?intent=corporate_client`); iconos `@lucide/astro`, sección con `light-cove` en variante `--quiet`.
+4. **`HowItWorks.astro`** — 3 pasos (“Elige tu camino”, “Agenda o reserva”, “Cultiva tu vitalidad”) unidos por una línea de gradiente cyan → lima → ámbar en ≥ 56rem.
+5. **`FinalCta.astro`** — CTA envolvente sobre `surface-dark` con `light-cove` completo.
+
+Reglas comunes:
+
+- Estilos de encabezados de sección compartidos (`.section-head*`) en `global.css` para no duplicar CSS.
+- Colores de chips y tags solo con tokens `*-ink`; ningún hex sueltos.
+- Revelado: `IntersectionObserver` inline en `index.astro`; el estado oculto existe solo bajo `html.js-reveal`, así que sin JS o con `prefers-reduced-motion` todo es visible desde el primer pintado.
+- Hover de tarjetas y flechas solo bajo `@media (hover: hover) and (pointer: fine)`; `translate` en vez de `transform` para no chocar con hover.
 
 ---
 
@@ -1316,7 +1349,8 @@ La página sigue siendo accesible por URL directa para el equipo. No se protege 
 
 | Métrica | Objetivo |
 | --- | --- |
-| JavaScript en `/` | **0 KB** (sin hidratación, sin analítica, sin terceros). |
+| JavaScript en `/` | **≤ 3 KB gzip** (solo el micro-script inline: reveal al scroll + loader diferido; sin hidratación, sin analítica, sin terceros). El chunk pesado de `img-auto-parallax` va en diferido (≤ 130 KB gzip). |
+| JS + CSS en `/` | **≤ 17 KB gzip** inicial (medido por `check:budgets`). |
 | JavaScript en `/ui-kit` | ≤ 2 KB para el selector de tema. |
 | HTML de `/` | ≤ 40 KB sin comprimir. |
 | CSS inicial | ≤ 50 KB comprimido (Brotli). |
@@ -1360,9 +1394,10 @@ Los presupuestos son criterios de aceptación, no estimaciones. Si un asset los 
 - Reset selectivo de namespaces para evitar colores, tamaños y sombras no usados.
 - Sin `backdrop-filter` en áreas grandes; sin filtros costosos.
 - Animaciones solo de `transform`/`opacity`.
-- La landing no incluye `client:*`, `ViewTransitions`, scripts de terceros ni analítica.
+- La landing no incluye `client:*`, `ViewTransitions`, scripts de terceros ni analítica. Su único `<script>` es el reveal inline con `IntersectionObserver` (estados ocultos bajo `html.js-reveal`, visibles sin JS o con `prefers-reduced-motion`).
 - El script del UI Kit se carga solo en esa ruta.
-- Verificar en `dist/` que no existen archivos `.js`, que `index.html` no referencia chunks JS y que el runtime de Vue no se envía sin islas. La integración `@astrojs/vue` se registra solo al añadir la primera isla.
+- La integración `landingRevealGuard` retira el chunk de prefetch y falla el build si la landing tuviera más de un `<script>` o si ese script no contuviera `IntersectionObserver`.
+- Verificar en `dist/` que `index.html` no referencia chunks JS externos de la landing (el reveal va inline) y que el runtime de Vue no se envía sin islas. La integración `@astrojs/vue` se registra solo al añadir la primera isla.
 
 ### 13.5 Caching y despliegue (checklist de hosting)
 
@@ -1410,7 +1445,7 @@ Objetivo: **WCAG 2.2 AA** en todas las páginas de esta fase.
 ### 14.4 Movimiento y preferencias
 
 - `prefers-reduced-motion: reduce` desactiva animaciones, transiciones y smooth scroll.
-- Sin autoplay, parallax ni animaciones que impidan leer.
+- Sin autoplay ni animaciones que impidan leer. Única excepción: el parallax diferido del Hero (§10.5), inerte con movimiento reducido.
 - `prefers-contrast: more` se prueba y, si hace falta, refuerza bordes y texto secundario.
 - `forced-colors: active` se prueba en Windows High Contrast.
 - Zoom 200% y texto ampliado sin pérdida de contenido.
@@ -1451,7 +1486,7 @@ npm run preview         # revisión del build
 | Zoom | 200% y reflow a 320 px. |
 | Red | Slow 4G; fuentes bloqueadas para ver fallback. |
 | SEO | `view-source`, canonical, OG, `robots.txt`, sitemap, noindex del UI Kit. |
-| Build | `dist/index.html` sin JS; `dist/ui-kit/index.html` con noindex. |
+| Build | `dist/client/index.html` con solo el micro-script inicial (1 `<script>`); su único `import()` dinámico resuelve al chunk de `img-auto-parallax`; `dist/ui-kit/index.html` con noindex. |
 
 ### 15.3 Greps de control
 
@@ -1491,8 +1526,8 @@ Los resultados deben ser cero o estar justificados en un comentario de revisión
 
 - [ ] `npm run check` termina con 0 errores.
 - [ ] `npm run build` termina con éxito y genera `dist/`.
-- [ ] La landing no carga JavaScript.
-- [ ] `dist/` no contiene archivos `.js` mientras no existan islas Vue.
+- [ ] La landing no hidrata componentes: su único JS inicial es el micro-script inline (< 3 KB gzip) y su único chunk diferido es `img-auto-parallax` (≤ 130 KB gzip, tras `load` + idle).
+- [ ] `dist/client/index.html` tiene exactamente 1 `<script>` y ningún chunk JS externo en el HTML.
 - [ ] El UI Kit está `noindex` por meta, robots y sitemap.
 - [ ] El dominio canónico es `https://vitalocio.com` en canonical, OG, sitemap y robots.
 - [ ] El tema sigue al sistema y `.light` / `.dark` funcionan sin FOUC.

@@ -192,6 +192,12 @@ const typeOptions = [
 /* --------------------------- Beneficiario ------------------------------ */
 
 const beneficiaryResults = ref<UserProfileDto[]>([]);
+/**
+ * Perfiles ya vistos: elegir una opción escribe la etiqueta completa
+ * ("Nombre — correo"), que el servidor no matchea con `ilike`. Sin esta
+ * caché, la búsqueda posterior devolvería `[]` y borraría la selección.
+ */
+const beneficiarySeen = ref<UserProfileDto[]>([]);
 const relations = ref<RelationDto[]>([]);
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let availabilityTimer: ReturnType<typeof setTimeout> | null = null;
@@ -200,8 +206,16 @@ function labelOf(profile: UserProfileDto): string {
   return `${profile.firstName} ${profile.lastName} — ${profile.email ?? 'sin correo'}`;
 }
 
+/** Une por `id`: lo ya conocido nunca se pierde por una búsqueda vacía. */
+function mergeProfiles(known: UserProfileDto[], items: UserProfileDto[]): UserProfileDto[] {
+  const ids = new Set(known.map((item) => item.id));
+  const fresh = items.filter((item) => !ids.has(item.id));
+  return fresh.length > 0 ? [...known, ...fresh] : known;
+}
+
 const labelToProfile = computed(() => {
   const map = new Map<string, UserProfileDto>();
+  for (const item of beneficiarySeen.value) map.set(labelOf(item), item);
   for (const item of beneficiaryResults.value) map.set(labelOf(item), item);
   return map;
 });
@@ -219,6 +233,7 @@ async function searchBeneficiary(term: string): Promise<void> {
       `/api/admin/users?q=${encodeURIComponent(term)}&perPage=8`,
     );
     beneficiaryResults.value = data.items;
+    beneficiarySeen.value = mergeProfiles(beneficiarySeen.value, data.items);
   } catch {
     // El picker no bloquea el formulario: se conservan los últimos resultados.
   }
@@ -229,6 +244,9 @@ watch(
   (value) => {
     if (searchTimer !== null) clearTimeout(searchTimer);
     const trimmed = value.trim();
+    // Etiqueta exacta ya resuelta (datalist o texto completo): no buscar,
+    // porque la consulta con la etiqueta completa no encontraría nada.
+    if (trimmed !== '' && labelToProfile.value.has(trimmed)) return;
     if (trimmed.length < 2) return;
     searchTimer = setTimeout(() => void searchBeneficiary(trimmed), 250);
   },

@@ -225,12 +225,26 @@ function ownerLabelOf(profile: UserProfileDto): string {
 }
 
 const ownerResults = ref<UserProfileDto[]>([]);
+/**
+ * Perfiles ya vistos: la etiqueta completa ("Nombre — detalle") no matchea
+ * `ilike` en el servidor, así que una búsqueda posterior devolvería `[]` y
+ * borraría la selección. La caché la mantiene resoluble.
+ */
+const ownerSeen = ref<UserProfileDto[]>([]);
 const ownerInitialLabel = ref('');
 const ownerInitialId = ref<string | null>(null);
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
+/** Une por `id`: lo ya conocido nunca se pierde por una búsqueda vacía. */
+function mergeProfiles(known: UserProfileDto[], items: UserProfileDto[]): UserProfileDto[] {
+  const ids = new Set(known.map((item) => item.id));
+  const fresh = items.filter((item) => !ids.has(item.id));
+  return fresh.length > 0 ? [...known, ...fresh] : known;
+}
+
 const labelToOwnerId = computed(() => {
   const map = new Map<string, UserProfileDto>();
+  for (const item of ownerSeen.value) map.set(ownerLabelOf(item), item);
   for (const item of ownerResults.value) map.set(ownerLabelOf(item), item);
   return map;
 });
@@ -241,6 +255,7 @@ async function searchOwners(term: string): Promise<void> {
       `/api/admin/users?q=${encodeURIComponent(term)}&category=corporate_client&perPage=8`,
     );
     ownerResults.value = data.items;
+    ownerSeen.value = mergeProfiles(ownerSeen.value, data.items);
   } catch {
     // El picker no bloquea el formulario: se conservan los últimos resultados.
   }
@@ -298,7 +313,12 @@ const {
 // resto de pickers de perfiles.
 watch(
   () => formValues.ownerLabel,
-  (value) => scheduleOwnerSearch(value),
+  (value) => {
+    // Etiqueta exacta ya resuelta: no buscar, porque la consulta con la
+    // etiqueta completa no encontraría nada y vaciaría las opciones.
+    if (value.trim() !== '' && labelToOwnerId.value.has(value.trim())) return;
+    scheduleOwnerSearch(value);
+  },
 );
 
 function resetForm(): void {

@@ -1,0 +1,62 @@
+---
+import Button from '../ui/Button.astro';
+import Container from '../ui/Container.astro';
+---
+
+<section class="cta surface-dark light-cove" aria-labelledby="cta-title">
+  <div class="light-cove__aurora" aria-hidden="true"></div>
+
+  <Container size="content">
+    <div class="cta__content reveal-up">
+      <p class="eyebrow cta__eyebrow">Tu próxima etapa</p>
+
+      <h2 id="cta-title" class="section-head__title">La vitalidad no espera. <em>Empieza hoy.</em></h2>
+
+      <p class="section-head__lead cta__lead">
+        Entra a VitalOcio y elige tu experiencia, tu espacio o el programa de tu empresa.
+      </p>
+
+      <div class="cta__actions">
+        <Button href="/acceso" variant="primary" size="lg" class="shadow-glow-cyan">
+          Comenzar ahora
+        </Button>
+        <Button href="/#manifiesto" variant="secondary" size="lg">
+          Conocer el manifiesto
+        </Button>
+      </div>
+    </div>
+  </Container>
+</section>
+
+<style>
+  .cta {
+    padding-block: var(--spacing-section);
+  }
+
+  .cta__content {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    justify-items: center;
+    gap: 1.25rem;
+    max-width: 46rem;
+    margin-inline: auto;
+    text-align: center;
+  }
+
+  .cta__eyebrow {
+    color: var(--color-brand-cyan-ink);
+  }
+
+  .cta__lead {
+    max-width: 40rem;
+  }
+
+  .cta__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem;
+    margin-block-start: 0.75rem;
+  }
+</style>

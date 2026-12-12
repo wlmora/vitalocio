@@ -238,13 +238,14 @@ const {
           ? null
           : 'Usa minúsculas, números y guiones',
       name: (v) => (v.trim().length >= 2 ? null : 'Mínimo 2 caracteres'),
+      // `type="number"`: Vue entrega `number` (o `''` vacío), nunca `string`.
       capacity: (v) => {
-        const t = v.trim();
+        const t = String(v ?? '').trim();
         if (t === '') return null;
         return /^\d+$/.test(t) && Number(t) >= 1 ? null : 'Mínimo 1 (o vacío)';
       },
       minBookingMinutes: (v) => {
-        const t = v.trim();
+        const t = String(v ?? '').trim();
         return /^\d+$/.test(t) && Number(t) >= 15 && Number(t) <= 1440
           ? null
           : 'Entre 15 y 1440 minutos';
@@ -265,8 +266,9 @@ const {
 const pricePerHour = ref<number | null>(null);
 const pricePerDay = ref<number | null>(null);
 
-function intOrNull(raw: string): number | null {
-  const t = raw.trim();
+/** `v-model` de `type="number"` puede entregar `number`: se normaliza a texto. */
+function intOrNull(raw: string | number): number | null {
+  const t = String(raw ?? '').trim();
   if (t === '') return null;
   return Number(t);
 }

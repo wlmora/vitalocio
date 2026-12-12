@@ -2492,9 +2492,7 @@ Notas de latencia (navegación privada con Supabase Cloud):
   ola con `Promise.all`; no quedan cascadas `await` encadenadas.
 - El sidebar usa `data-astro-prefetch` (estrategia `hover` configurada en
   `astro.config.ts`); las vistas se piden al pasar el cursor, antes del clic.
-- La landing conserva **0 `<script>`**: el integration `zeroJsLanding`
-  retira del `index.html` el script del prefetch que Astro inyecta y falla
-  el build si apareciera cualquier otro script.
+- La landing conserva **1 `<script>`** inicial (el inline de reveal + loader diferido, < 3 KB gzip) y un único chunk diferido (`img-auto-parallax`, ≤ 130 KB gzip, tras `load` + idle): la integración `landingRevealGuard` retira del `index.html` el script del prefetch que Astro inyecta, falla el build si hubiera otro script, si el reveal no contuviera `IntersectionObserver` o si un `import()` dinámico resolviera a un chunk ajeno al WebComponent. Ver presupuestos JS + CSS ≤ 17 KB gzip inicial y ≤ 130 KB gzip diferidos en §13.1 de la spec 01.
 
 ---
 
@@ -3639,7 +3637,7 @@ npm run db:test:pglite # migraciones + reglas de negocio sobre PGlite
 | `npm run check` | **0 errores, 0 warnings, 0 hints** (93 archivos) |
 | `npm run build` | Build completo; `dist/client` + `dist/server` generados |
 | `npm run db:test:pglite` | **9 migraciones · 78 aserciones · 78 PASS · 0 FAIL** |
-| `dist/client/index.html` | **0 etiquetas `<script>`** y 0 referencias a chunks JS |
+| `dist/client/index.html` | **1 etiqueta `<script>`** (reveal inline con `IntersectionObserver`), 0 chunks JS externos de la landing |
 | JS de `/admin/*` | Peor caso acumulado: **111 KB gzip** (suma de todos los chunks del panel) ≤ 180 KB |
 | JS de `/acceso` | Sin chunks externos: solo el módulo inline del flujo OTP, muy por debajo de 120 KB |
 | `@supabase/supabase-js` en cliente | **0 apariciones** en `dist/client` |
@@ -3769,7 +3767,7 @@ En Vercel solo cambia el adaptador en `astro.config.ts`; el resto del build es i
 - [x] `npm run check` sin errores ni warnings.
 - [x] `npm run build` completo.
 - [x] `npm run db:test:pglite` con 78/78 aserciones.
-- [x] `dist/client/index.html` con 0 `<script>`.
+- [x] `dist/client/index.html` con exactamente 1 `<script>` (reveal inline con `IntersectionObserver`).
 - [x] `/admin/*` ≤ 180 KB gzip de JS; `/acceso` ≤ 120 KB gzip.
 - [x] Sin `@supabase/supabase-js` ni `zod` en el bundle cliente.
 - [x] Sin `any`, `@ts-ignore` ni casts inseguros en `src/`.

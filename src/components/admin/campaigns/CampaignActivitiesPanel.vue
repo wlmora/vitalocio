@@ -226,8 +226,9 @@ const {
         if (formValues.spaceId.trim() !== '') return null; // El espacio ya cubre la regla.
         return v.trim().length >= 3 ? null : 'Indica un espacio o una ubicación';
       },
+      // `type="number"`: Vue entrega `number` (o `''` vacío), nunca `string`.
       capacity: (v) => {
-        const t = v.trim();
+        const t = String(v ?? '').trim();
         if (t === '') return null;
         return /^\d+$/.test(t) && Number(t) >= 1 && Number(t) <= 5000
           ? null
@@ -253,8 +254,9 @@ function onSpaceChange(): void {
   if (formValues.spaceId.trim() !== '' && formErrors.locationText) validateField('locationText');
 }
 
-function intOrNull(raw: string): number | null {
-  const t = raw.trim();
+/** `v-model` de `type="number"` puede entregar `number`: se normaliza a texto. */
+function intOrNull(raw: string | number): number | null {
+  const t = String(raw ?? '').trim();
   if (t === '') return null;
   return Number(t);
 }

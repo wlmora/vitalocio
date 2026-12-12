@@ -163,8 +163,13 @@
   --container-wide: 90rem;
 
   --ease-organic: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Entrada editorial (reveal-up, microinteracciones): arranca rápido y
+     aterriza suave. Es la curva de la renovación visual de la landing. */
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --animate-halo: halo-drift 18s var(--ease-organic) infinite alternate;
   --animate-wave: wave-drift 24s linear infinite;
+  --animate-cove: cove-drift 28s var(--ease-organic) infinite alternate;
+  --animate-beacon: beacon-ping 2.6s var(--ease-organic) infinite;
 }
 
 /* ------------------------------------------------------------------ */
@@ -416,6 +421,36 @@ html.dark {
   padding-block: var(--spacing-section);
 }
 
+/* Encabezados de sección compartidos entre landing y portales.
+   Viven aquí para no duplicar CSS en cada componente scopingado. */
+
+.section-head {
+  display: grid;
+  gap: 1rem;
+  max-width: 44rem;
+}
+
+.section-head__title {
+  color: var(--color-text-primary);
+  font-family: var(--font-display);
+  font-size: var(--text-h2);
+  font-weight: 500;
+  line-height: var(--text-h2--line-height);
+  letter-spacing: var(--text-h2--letter-spacing);
+}
+
+.section-head__title em {
+  font-style: italic;
+  font-weight: 500;
+}
+
+.section-head__lead {
+  max-width: 52ch;
+  color: var(--color-text-secondary);
+  font-size: var(--text-body-lg);
+  line-height: var(--text-body-lg--line-height);
+}
+
 @keyframes halo-drift {
   0% {
     transform: translate3d(0, 0, 0) scale(1);
@@ -436,6 +471,158 @@ html.dark {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* 6. Sistema de efectos luminosos y movimiento                        */
+/* ------------------------------------------------------------------ */
+
+/* --- Light Cove / Aurora orgánica ---------------------------------- */
+/* Haces de luz en cian, lima y ámbar que flotan en el fondo de una
+   sección. Solo se anima `transform` (capa de composición); el velo
+   `mask-image` disuelve los haces 4rem antes de cada borde para que el
+   recorte nunca se lea como un corte recto. */
+
+.light-cove {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.light-cove__aurora {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      36% 42% at 24% 26%,
+      color-mix(in oklab, var(--vc-cyan) 26%, transparent) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      32% 38% at 78% 22%,
+      color-mix(in oklab, var(--vc-lime) 20%, transparent) 0%,
+      transparent 74%
+    ),
+    radial-gradient(
+      42% 44% at 70% 78%,
+      color-mix(in oklab, var(--vc-amber) 18%, transparent) 0%,
+      transparent 74%
+    );
+  animation: var(--animate-cove);
+  mask-image:
+    linear-gradient(to bottom, transparent 0, black 4rem, black calc(100% - 4rem), transparent 100%),
+    linear-gradient(to right, transparent 0, black 4rem, black calc(100% - 4rem), transparent 100%);
+  mask-composite: intersect;
+  -webkit-mask-image:
+    linear-gradient(to bottom, transparent 0, black 4rem, black calc(100% - 4rem), transparent 100%),
+    linear-gradient(to right, transparent 0, black 4rem, black calc(100% - 4rem), transparent 100%);
+  -webkit-mask-composite: source-in;
+}
+
+/* Variante quieta: misma luz, menos intensidad (secciones claras). */
+.light-cove__aurora--quiet {
+  opacity: 0.5;
+}
+
+@keyframes cove-drift {
+  0% {
+    transform: translate3d(-1.2%, -1%, 0);
+  }
+  100% {
+    transform: translate3d(1.2%, 1.2%, 0);
+  }
+}
+
+/* Punto luminoso de badges: el halo se expande y se apaga en bucle. */
+@keyframes beacon-ping {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  70%,
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+/* --- Tarjetas Bento con borde luminoso (card-glow) ------------------ */
+/* Borde translúcido con brillo fijo en el borde superior (inset, sin
+   transición de box-shadow) y resplandor de hover solo en punteros que
+   pueden hacer hover real. El resplandor vive en `::before` con
+   `z-index: -1` y transiciona `opacity`: nunca tapa el contenido. */
+
+.card-glow {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--vc-cyan) 35%, transparent),
+    var(--shadow-soft);
+  transition:
+    transform 240ms var(--ease-expo),
+    border-color 240ms var(--ease-expo);
+}
+
+.card-glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(
+    120% 85% at 50% 0%,
+    color-mix(in oklab, var(--vc-cyan) 16%, transparent),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 300ms var(--ease-expo);
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card-glow:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in oklab, var(--vc-cyan) 45%, transparent);
+  }
+
+  .card-glow:hover::before {
+    opacity: 1;
+  }
+}
+
+.card-glow:active {
+  transform: translateY(0) scale(0.995);
+}
+
+/* --- Revelado al hacer scroll (reveal-up) --------------------------- */
+/* El estado oculto vive bajo `html.js-reveal`, que solo añade el script
+   de la landing cuando hay JS y el usuario no pide reduced-motion: sin
+   JS el contenido es visible desde el primer pintado. El escalonado usa
+   `--reveal-delay` (ms) declarado en el elemento. */
+
+.js-reveal .reveal-up {
+  opacity: 0;
+  translate: 0 1.5rem;
+}
+
+.js-reveal .reveal-up.is-visible {
+  animation: reveal-up-rise 700ms var(--ease-expo) var(--reveal-delay, 0ms) both;
+}
+
+@keyframes reveal-up-rise {
+  from {
+    opacity: 0;
+    translate: 0 1.5rem;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -447,6 +634,16 @@ html.dark {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  /* Variante quieta: los haces conservan su luz y nada queda oculto. */
+  .light-cove__aurora {
+    animation: none;
+  }
+
+  .js-reveal .reveal-up {
+    opacity: 1;
+    translate: none;
   }
 }
 

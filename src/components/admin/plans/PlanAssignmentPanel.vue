@@ -288,6 +288,7 @@ function startDetail(row: PlanAssignmentDto): void {
   memberLabel.value = '';
   memberResults.value = [];
   memberError.value = null;
+  memberMenuOpen.value = false;
   openDetail();
 }
 
@@ -353,58 +354,285 @@ function labelOf(profile: UserProfileDto): string {
 
 const holderResults = ref<UserProfileDto[]>([]);
 const memberResults = ref<UserProfileDto[]>([]);
+/** Etiqueta visible en el input de beneficiarios (compartido por alta/detalle). */
 const memberLabel = ref('');
 const memberError = ref<string | null>(null);
-let searchTimer: ReturnType<typeof setTimeout> | null = null;
+/** Menús accesibles bajo cada input: opciones como botones seleccionables. */
+const holderMenuOpen = ref(false);
+const memberMenuOpen = ref(false);
+/** Rebote de búsqueda y cierre de menú, uno por buscador (sin cruces). */
+let holderSearchTimer: ReturnType<typeof setTimeout> | null = null;
+let memberSearchTimer: ReturnType<typeof setTimeout> | null = null;
+let holderCloseTimer: ReturnType<typeof setTimeout> | null = null;
+let memberCloseTimer: ReturnType<typeof setTimeout> | null = null;
+/** Contadores de búsqueda: una respuesta vieja no pisa a la más reciente. */
+let holderSearchSeq = 0;
+let memberSearchSeq = 0;
+
+/**
+ * Perfiles vistos en cualquier búsqueda. Elegir una opción escribe la etiqueta
+ * completa (`"Nombre — correo"`), que el servidor no matchea con `ilike`: sin
+ * esta caché, la búsqueda que se dispara al confirmar devolvería `[]` y
+ * borraría la selección, dejando el `profile_id` sin resolver.
+ */
+const holderSeen = ref<UserProfileDto[]>([]);
+const memberSeen = ref<UserProfileDto[]>([]);
+
+/** Une por `id`: lo ya conocido nunca se pierde por una búsqueda vacía. */
+function mergeProfiles(known: UserProfileDto[], items: UserProfileDto[]): UserProfileDto[] {
+  const ids = new Set(known.map((item) => item.id));
+  const fresh = items.filter((item) => !ids.has(item.id));
+  return fresh.length > 0 ? [...known, ...fresh] : known;
+}
 
 const labelToHolderId = computed(() => {
   const map = new Map<string, UserProfileDto>();
   // El titular precargado por `?holder=` entra sin depender de una búsqueda.
   if (holderSeed.value) map.set(labelOf(holderSeed.value), holderSeed.value);
+  for (const item of holderSeen.value) map.set(labelOf(item), item);
   for (const item of holderResults.value) map.set(labelOf(item), item);
   return map;
 });
 
 const labelToMemberId = computed(() => {
   const map = new Map<string, UserProfileDto>();
+  for (const item of memberSeen.value) map.set(labelOf(item), item);
   for (const item of memberResults.value) map.set(labelOf(item), item);
   return map;
 });
 
+/** Etiqueta exacta → perfil; `null` si el texto no corresponde a nadie. */
+function resolveHolder(raw: string): UserProfileDto | null {
+  const label = raw.trim();
+  return label === '' ? null : (labelToHolderId.value.get(label) ?? null);
+}
+
+function resolveMember(raw: string): UserProfileDto | null {
+  const label = raw.trim();
+  return label === '' ? null : (labelToMemberId.value.get(label) ?? null);
+}
+
 async function searchHolders(term: string): Promise<void> {
+  const seq = ++holderSearchSeq;
   try {
     const data = await searchApi.request<UserListDto>(
       `/api/admin/users?q=${encodeURIComponent(term)}&perPage=8`,
     );
+    if (seq !== holderSearchSeq) return; // Otra búsqueda ya quedó al mando.
     holderResults.value = data.items;
+    holderSeen.value = mergeProfiles(holderSeen.value, data.items);
   } catch {
     // El picker no bloquea el formulario: se conservan los últimos resultados.
   }
 }
 
 async function searchMembers(term: string): Promise<void> {
+  const seq = ++memberSearchSeq;
   try {
     const data = await searchApi.request<UserListDto>(
       `/api/admin/users?q=${encodeURIComponent(term)}&category=member&perPage=8`,
     );
+    if (seq !== memberSearchSeq) return;
     const selected = new Set(members.value.map((member) => member.profileId));
     memberResults.value = data.items.filter((item) => !selected.has(item.id));
+    memberSeen.value = mergeProfiles(memberSeen.value, data.items);
   } catch {
     // Igual que el de titulares: sin resultados nuevos se conserva lo previo.
   }
 }
 
-function scheduleSearch(term: string, run: (value: string) => void): void {
-  if (searchTimer !== null) clearTimeout(searchTimer);
+/** Rebote de 250 ms antes de consultar; se cancela al resolver la selección. */
+function scheduleHolderSearch(term: string): void {
+  if (holderSearchTimer !== null) clearTimeout(holderSearchTimer);
   const trimmed = term.trim();
   if (trimmed.length < 2) return;
-  searchTimer = setTimeout(() => run(trimmed), 250);
+  holderSearchTimer = setTimeout(() => {
+    holderSearchTimer = null;
+    void searchHolders(trimmed);
+  }, 250);
+}
+
+function scheduleMemberSearch(term: string): void {
+  if (memberSearchTimer !== null) clearTimeout(memberSearchTimer);
+  const trimmed = term.trim();
+  if (trimmed.length < 2) return;
+  memberSearchTimer = setTimeout(() => {
+    memberSearchTimer = null;
+    void searchMembers(trimmed);
+  }, 250);
+}
+
+function cancelHolderSearch(): void {
+  if (holderSearchTimer !== null) {
+    clearTimeout(holderSearchTimer);
+    holderSearchTimer = null;
+  }
+}
+
+function cancelMemberSearch(): void {
+  if (memberSearchTimer !== null) {
+    clearTimeout(memberSearchTimer);
+    memberSearchTimer = null;
+  }
+}
+
+/** Opciones iniciales al enfocar un buscador: se piden una vez por diálogo. */
+let holderInitialLoaded = false;
+let memberInitialLoaded = false;
+
+function ensureHolderOptions(): void {
+  if (holderInitialLoaded && holderResults.value.length > 0) return;
+  holderInitialLoaded = true;
+  void searchHolders('');
+}
+
+function ensureMemberOptions(): void {
+  if (memberInitialLoaded && memberResults.value.length > 0) return;
+  memberInitialLoaded = true;
+  void searchMembers('');
+}
+
+/** Tras elegir con el teclado, el foco vuelve al input del campo. */
+function focusPickerInput(event: Event): void {
+  const origin = event.currentTarget;
+  const input =
+    origin instanceof Element ? origin.closest('.picker-field')?.querySelector('input') : null;
+  if (input instanceof HTMLInputElement) input.focus();
+}
+
+/* ------------------------ Interacción de los buscadores ------------------ */
+
+function onHolderInput(event: Event): void {
+  const value = (event.target as HTMLInputElement).value;
+  holderMenuOpen.value = true;
+  const profile = resolveHolder(value);
+  if (profile !== null) {
+    // Etiqueta exacta (datalist o texto completo): ya resuelta, no buscar.
+    cancelHolderSearch();
+    createForm.onInput('holderLabel');
+    syncHolderBeneficiary(profile);
+    return;
+  }
+  scheduleHolderSearch(value);
+}
+
+function onHolderChange(event: Event): void {
+  const value = (event.target as HTMLInputElement).value;
+  const profile = resolveHolder(value);
+  if (profile !== null) {
+    cancelHolderSearch();
+    holderMenuOpen.value = false;
+    createForm.onInput('holderLabel');
+    syncHolderBeneficiary(profile);
+    return;
+  }
+  createForm.validateField('holderLabel'); // Texto sin perfil en la lista.
+}
+
+function onHolderFocus(): void {
+  if (holderCloseTimer !== null) {
+    clearTimeout(holderCloseTimer);
+    holderCloseTimer = null;
+  }
+  holderMenuOpen.value = true;
+  ensureHolderOptions();
+}
+
+function onHolderFocusOut(event: FocusEvent): void {
+  const next = event.relatedTarget;
+  const current = event.currentTarget;
+  if (next instanceof Node && current instanceof Node && current.contains(next)) return;
+  // En táctil el `click` de la opción llega después del `blur`: se difiere.
+  if (holderCloseTimer !== null) clearTimeout(holderCloseTimer);
+  holderCloseTimer = setTimeout(() => {
+    holderMenuOpen.value = false;
+    holderCloseTimer = null;
+  }, 150);
+}
+
+function onHolderKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || !holderMenuOpen.value) return;
+  // El `Esc` cierra el menú, no el `<dialog>` nativo.
+  event.preventDefault();
+  event.stopPropagation();
+  holderMenuOpen.value = false;
+}
+
+function pickHolder(profile: UserProfileDto, event: Event): void {
+  cancelHolderSearch();
+  createForm.values.holderLabel = labelOf(profile);
+  createForm.onInput('holderLabel');
+  holderMenuOpen.value = false;
+  syncHolderBeneficiary(profile);
+  focusPickerInput(event);
+}
+
+function onMemberInput(event: Event): void {
+  const value = (event.target as HTMLInputElement).value;
+  memberMenuOpen.value = true;
+  if (value.trim() === '' || resolveMember(value) !== null) {
+    cancelMemberSearch();
+    memberError.value = null; // Vacío o ya resuelto: sin error pendiente.
+    return;
+  }
+  scheduleMemberSearch(value);
+}
+
+function onMemberChange(event: Event): void {
+  const value = (event.target as HTMLInputElement).value;
+  if (value.trim() !== '' && resolveMember(value) === null) {
+    memberError.value = 'Selecciona un beneficiario de la lista';
+    return;
+  }
+  cancelMemberSearch();
+  memberMenuOpen.value = false;
+  memberError.value = null;
+}
+
+function onMemberFocus(): void {
+  if (memberCloseTimer !== null) {
+    clearTimeout(memberCloseTimer);
+    memberCloseTimer = null;
+  }
+  memberMenuOpen.value = true;
+  ensureMemberOptions();
+}
+
+function onMemberFocusOut(event: FocusEvent): void {
+  const next = event.relatedTarget;
+  const current = event.currentTarget;
+  if (next instanceof Node && current instanceof Node && current.contains(next)) return;
+  if (memberCloseTimer !== null) clearTimeout(memberCloseTimer);
+  memberCloseTimer = setTimeout(() => {
+    memberMenuOpen.value = false;
+    memberCloseTimer = null;
+  }, 150);
+}
+
+function onMemberKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || !memberMenuOpen.value) return;
+  event.preventDefault();
+  event.stopPropagation();
+  memberMenuOpen.value = false;
+}
+
+/** Fija al candidato de beneficiario; el alta queda para el botón «Agregar». */
+function pickMember(profile: UserProfileDto, event: Event): void {
+  cancelMemberSearch();
+  memberLabel.value = labelOf(profile);
+  memberError.value = null;
+  memberMenuOpen.value = false;
+  focusPickerInput(event);
 }
 
 /* ---------------------------- Nueva asignación ---------------------------- */
 
 const plans = ref<PlanOption[]>([...props.planOptions]);
 const members = ref<{ profileId: string; name: string }[]>([]);
+/** Beneficiario pre-añadido desde el titular (ver `syncHolderBeneficiary`). */
+const autoMemberId = ref<string | null>(null);
+/** Titular al que el admin quitó de la lista: no se vuelve a pre-añadir. */
+const declinedHolderId = ref<string | null>(null);
 const priceCop = ref<number | null>(null);
 
 const createForm = useForm(
@@ -432,8 +660,9 @@ const createForm = useForm(
         if (start !== '' && daysBetween(start, t) > 1095) return 'Máximo 1095 días desde el inicio';
         return null;
       },
+      // `type="number"`: Vue entrega `number` (o `''` vacío), nunca `string`.
       sessionsIncluded: (v) => {
-        const t = v.trim();
+        const t = String(v ?? '').trim();
         if (t === '') return null;
         return /^\d+$/.test(t) && Number(t) >= 1 && Number(t) <= 1000
           ? null
@@ -453,12 +682,11 @@ watch(priceCop, (value) => {
   createForm.values.priceCop = value === null ? '' : String(value);
 });
 
-watch(
-  () => createForm.values.holderLabel,
-  (value) => scheduleSearch(value, (term) => void searchHolders(term)),
-);
-
-watch(memberLabel, (value) => scheduleSearch(value, (term) => void searchMembers(term)));
+/**
+ * Las búsquedas las disparan `@input`/`@change` de cada input (no un watcher):
+ * así la etiqueta elegida —que ya resuelve— nunca dispara una consulta que la
+ * vacíe, y el valor programático (titular de `?holder=`) no consulta de más.
+ */
 
 const selectedPlan = computed(() =>
   plans.value.find((plan) => plan.id === createForm.values.planId) ?? null,
@@ -508,6 +736,26 @@ const membersRuleError = computed<string | null>(() => {
   return null;
 });
 
+/**
+ * Titular como beneficiario inicial (§12.5): si el titular tiene categoría
+ * `member` y la lista está vacía, se añade solo —es quien suele usar el
+ * paquete—. El admin puede quitarlo o cambiarlo: quien paga por un tercero
+ * edita la lista sin más trámites.
+ */
+function syncHolderBeneficiary(holder: UserProfileDto): void {
+  // El pre-añadido anterior deja de corresponder si cambia el titular.
+  if (autoMemberId.value !== null && autoMemberId.value !== holder.id) {
+    members.value = members.value.filter((member) => member.profileId !== autoMemberId.value);
+    autoMemberId.value = null;
+  }
+  if (autoMemberId.value === holder.id) return; // Ya está en la lista.
+  if (declinedHolderId.value === holder.id) return; // Lo quitó el admin.
+  if (!holder.categories.includes('member')) return; // No usa el paquete.
+  if (members.value.length > 0) return; // Ya hay beneficiarios elegidos.
+  members.value.push({ profileId: holder.id, name: labelOf(holder) });
+  autoMemberId.value = holder.id;
+}
+
 async function refreshPlans(): Promise<void> {
   try {
     const data = await planApi.request<PlanListDto>('/api/admin/plans?isActive=true&perPage=100');
@@ -536,10 +784,18 @@ function resetCreateForm(): void {
   createForm.values.priceCop = '';
   holderResults.value = holderSeed.value ? [holderSeed.value] : [];
   members.value = [];
+  autoMemberId.value = null;
+  declinedHolderId.value = null;
   memberLabel.value = '';
   memberResults.value = [];
   memberError.value = null;
+  holderMenuOpen.value = false;
+  memberMenuOpen.value = false;
+  holderInitialLoaded = false;
+  memberInitialLoaded = false;
   priceCop.value = null;
+  // El titular precargado entra ya como beneficiario si le corresponde.
+  if (holderSeed.value) syncHolderBeneficiary(holderSeed.value);
 }
 
 function startCreate(event: Event): void {
@@ -560,7 +816,7 @@ function onPlanChange(event: Event): void {
 
 function addMemberFromPicker(): void {
   memberError.value = null;
-  const profile = labelToMemberId.value.get(memberLabel.value.trim());
+  const profile = resolveMember(memberLabel.value);
   if (!profile) {
     memberError.value = 'Selecciona un beneficiario de la lista';
     return;
@@ -576,10 +832,16 @@ function addMemberFromPicker(): void {
   members.value.push({ profileId: profile.id, name: labelOf(profile) });
   memberLabel.value = '';
   memberResults.value = [];
+  memberMenuOpen.value = false;
 }
 
 function removeMember(profileId: string): void {
   members.value = members.value.filter((member) => member.profileId !== profileId);
+  if (autoMemberId.value === profileId) {
+    // Lo quitó el admin: no se vuelve a pre-añadir con este titular.
+    autoMemberId.value = null;
+    declinedHolderId.value = profileId;
+  }
   memberError.value = null;
 }
 
@@ -587,13 +849,21 @@ async function createAssignment(): Promise<void> {
   await createForm.submit(async (v) => {
     if (membersRuleError.value !== null) throw new Error(membersRuleError.value);
 
+    // La regla `holderLabel` ya exige coincidencia exacta con la lista.
+    const holder = resolveHolder(v.holderLabel);
+    if (!holder) throw new Error('Selecciona un titular de la lista');
+
     const body = {
       planId: v.planId,
-      holderProfileId: holderProfile.value?.id ?? '',
+      holderProfileId: holder.id,
       memberIds: members.value.map((member) => member.profileId),
       startsOn: v.startsOn.trim(),
       expiresOn: v.expiresOn.trim() === '' ? null : v.expiresOn.trim(),
-      sessionsIncluded: v.sessionsIncluded.trim() === '' ? null : Number(v.sessionsIncluded),
+      // `type="number"`: Vue entrega `number` (o `''` vacío), nunca `string`.
+      sessionsIncluded:
+        String(v.sessionsIncluded ?? '').trim() === ''
+          ? null
+          : Number(v.sessionsIncluded),
       priceCop: priceCop.value,
       notes: v.notes.trim() || null,
     };
@@ -643,7 +913,7 @@ async function addMemberToAssignment(): Promise<void> {
   if (!row) return;
 
   memberError.value = null;
-  const profile = labelToMemberId.value.get(memberLabel.value.trim());
+  const profile = resolveMember(memberLabel.value);
   if (!profile) {
     memberError.value = 'Selecciona un beneficiario de la lista';
     return;
@@ -662,6 +932,7 @@ async function addMemberToAssignment(): Promise<void> {
     updateItem(updated);
     memberLabel.value = '';
     memberResults.value = [];
+    memberMenuOpen.value = false;
     toast.success('Beneficiario agregado');
   } catch (error) {
     memberError.value = errorMessage(error, 'No pudimos agregar al beneficiario.');
@@ -983,56 +1254,106 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
           label="Titular"
           required
           class="form-grid__wide"
-          hint="Escribe al menos 2 letras y elige el perfil de la lista."
+          hint="Escribe al menos 2 letras o usa el menú que aparece al enfocar."
           :error="createForm.errors.holderLabel"
           v-slot="{ id, describedBy, invalid }"
         >
-          <input
-            :id="id"
-            v-model="createForm.values.holderLabel"
-            class="control"
-            list="plan-holder-picker"
-            autocomplete="off"
-            placeholder="Nombre o correo del titular"
-            :aria-describedby="describedBy"
-            :aria-invalid="invalid || undefined"
-          />
-          <datalist id="plan-holder-picker">
-            <option v-for="item in holderResults" :key="item.id" :value="labelOf(item)" />
-          </datalist>
+          <div class="picker-field" @focusout="onHolderFocusOut">
+            <input
+              :id="id"
+              v-model="createForm.values.holderLabel"
+              class="control"
+              list="plan-holder-picker"
+              autocomplete="off"
+              placeholder="Nombre o correo del titular"
+              :aria-describedby="describedBy"
+              :aria-invalid="invalid || undefined"
+              @input="onHolderInput"
+              @change="onHolderChange"
+              @focus="onHolderFocus"
+              @keydown.esc="onHolderKeydown"
+            />
+            <datalist id="plan-holder-picker">
+              <option v-for="item in holderResults" :key="item.id" :value="labelOf(item)" />
+            </datalist>
+            <div
+              v-if="holderMenuOpen && holderResults.length > 0"
+              class="picker-menu"
+              role="group"
+              aria-label="Sugerencias de titular"
+            >
+              <button
+                v-for="item in holderResults"
+                :key="item.id"
+                type="button"
+                class="picker-menu__option"
+                @mousedown.prevent
+                @click="pickHolder(item, $event)"
+              >
+                <span class="picker-menu__text">{{ labelOf(item) }}</span>
+                <span v-if="item.categories.includes('member')" class="picker-menu__tag">
+                  Beneficiario
+                </span>
+              </button>
+            </div>
+          </div>
         </FormField>
 
         <FormField
           label="Beneficiarios"
           class="form-grid__wide"
-          hint="Escribe al menos 2 letras y agrega a cada beneficiario."
+          hint="Escribe al menos 2 letras, elige del menú y agrega a cada beneficiario."
           :error="memberError ?? membersRuleError"
           v-slot="{ id, describedBy, invalid }"
         >
-          <span class="picker">
-            <input
-              :id="id"
-              v-model="memberLabel"
-              class="control"
-              list="plan-member-picker"
-              autocomplete="off"
-              placeholder="Nombre o correo del beneficiario"
-              :aria-describedby="describedBy"
-              :aria-invalid="invalid || undefined"
-              :disabled="selectedPlan !== null && membersLeft <= 0"
-            />
-            <datalist id="plan-member-picker">
-              <option v-for="item in memberResults" :key="item.id" :value="labelOf(item)" />
-            </datalist>
-            <button
-              type="button"
-              class="btn btn--ghost"
-              :disabled="memberLabel.trim() === ''"
-              @click="addMemberFromPicker"
+          <div class="picker-field" @focusout="onMemberFocusOut">
+            <span class="picker">
+              <input
+                :id="id"
+                v-model="memberLabel"
+                class="control"
+                list="plan-member-picker"
+                autocomplete="off"
+                placeholder="Nombre o correo del beneficiario"
+                :aria-describedby="describedBy"
+                :aria-invalid="invalid || undefined"
+                :disabled="selectedPlan !== null && membersLeft <= 0"
+                @input="onMemberInput"
+                @change="onMemberChange"
+                @focus="onMemberFocus"
+                @keydown.esc="onMemberKeydown"
+              />
+              <datalist id="plan-member-picker">
+                <option v-for="item in memberResults" :key="item.id" :value="labelOf(item)" />
+              </datalist>
+              <button
+                type="button"
+                class="btn btn--ghost"
+                :disabled="memberLabel.trim() === ''"
+                @click="addMemberFromPicker"
+              >
+                Agregar
+              </button>
+            </span>
+            <div
+              v-if="memberMenuOpen && memberResults.length > 0"
+              class="picker-menu"
+              role="group"
+              aria-label="Sugerencias de beneficiario"
             >
-              Agregar
-            </button>
-          </span>
+              <button
+                v-for="item in memberResults"
+                :key="item.id"
+                type="button"
+                class="picker-menu__option"
+                @mousedown.prevent
+                @click="pickMember(item, $event)"
+              >
+                <span class="picker-menu__text">{{ labelOf(item) }}</span>
+                <span class="picker-menu__tag">Beneficiario</span>
+              </button>
+            </div>
+          </div>
         </FormField>
 
         <ul v-if="members.length > 0" class="member-list form-grid__wide">
@@ -1279,29 +1600,53 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
             :error="memberError"
             v-slot="{ id, describedBy, invalid }"
           >
-            <span class="picker">
-              <input
-                :id="id"
-                v-model="memberLabel"
-                class="control"
-                list="detail-member-picker"
-                autocomplete="off"
-                placeholder="Nombre o correo"
-                :aria-describedby="describedBy"
-                :aria-invalid="invalid || undefined"
-              />
-              <datalist id="detail-member-picker">
-                <option v-for="item in memberResults" :key="item.id" :value="labelOf(item)" />
-              </datalist>
-              <button
-                type="button"
-                class="btn btn--ghost"
-                :disabled="memberLabel.trim() === ''"
-                @click="addMemberToAssignment"
+            <div class="picker-field" @focusout="onMemberFocusOut">
+              <span class="picker">
+                <input
+                  :id="id"
+                  v-model="memberLabel"
+                  class="control"
+                  list="detail-member-picker"
+                  autocomplete="off"
+                  placeholder="Nombre o correo"
+                  :aria-describedby="describedBy"
+                  :aria-invalid="invalid || undefined"
+                  @input="onMemberInput"
+                  @change="onMemberChange"
+                  @focus="onMemberFocus"
+                  @keydown.esc="onMemberKeydown"
+                />
+                <datalist id="detail-member-picker">
+                  <option v-for="item in memberResults" :key="item.id" :value="labelOf(item)" />
+                </datalist>
+                <button
+                  type="button"
+                  class="btn btn--ghost"
+                  :disabled="memberLabel.trim() === ''"
+                  @click="addMemberToAssignment"
+                >
+                  Agregar
+                </button>
+              </span>
+              <div
+                v-if="memberMenuOpen && memberResults.length > 0"
+                class="picker-menu"
+                role="group"
+                aria-label="Sugerencias de beneficiario"
               >
-                Agregar
-              </button>
-            </span>
+                <button
+                  v-for="item in memberResults"
+                  :key="item.id"
+                  type="button"
+                  class="picker-menu__option"
+                  @mousedown.prevent
+                  @click="pickMember(item, $event)"
+                >
+                  <span class="picker-menu__text">{{ labelOf(item) }}</span>
+                  <span class="picker-menu__tag">Beneficiario</span>
+                </button>
+              </div>
+            </div>
           </FormField>
 
           <p v-else-if="detail.scope === 'individual'" class="panel__note">
@@ -1674,6 +2019,62 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
 
 .picker .btn {
   flex: none;
+}
+
+/* Menú accesible bajo el input: opciones como botones reales (el foco
+   permanece en el input mientras se navega con el teclado). */
+.picker-field {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.picker-menu {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0.25rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-soft);
+}
+
+.picker-menu__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem 0.625rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+.picker-menu__option:hover {
+  background: var(--color-bg-hover);
+}
+
+.picker-menu__option:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.picker-menu__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker-menu__tag {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
 }
 
 .member-list {

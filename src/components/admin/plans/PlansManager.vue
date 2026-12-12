@@ -226,20 +226,21 @@ const {
   {
     rules: {
       name: (v) => (v.trim().length >= 3 ? null : 'Mínimo 3 caracteres'),
+      // `type="number"`: Vue entrega `number` (o `''` vacío), nunca `string`.
       sessionsIncluded: (v) => {
-        const t = v.trim();
+        const t = String(v ?? '').trim();
         return /^\d+$/.test(t) && Number(t) >= 1 && Number(t) <= 1000
           ? null
           : 'Entre 1 y 1000 sesiones';
       },
       validityDays: (v) => {
-        const t = v.trim();
+        const t = String(v ?? '').trim();
         return /^\d+$/.test(t) && Number(t) >= 1 && Number(t) <= 1095
           ? null
           : 'Entre 1 y 1095 días';
       },
       maxMembers: (v) => {
-        const t = v.trim();
+        const t = String(v ?? '').trim();
         if (!/^\d+$/.test(t) || Number(t) < 1 || Number(t) > 50) return 'Entre 1 y 50 personas';
         return scopeMembersMessage(draftScope.value, Number(t));
       },

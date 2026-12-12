@@ -10,26 +10,31 @@ import Container from '../ui/Container.astro';
 
   <Container size="content">
     <div class="manifesto__content">
-      <p class="eyebrow manifesto__eyebrow">Manifiesto</p>
+      <p class="eyebrow manifesto__eyebrow reveal-up" style="--reveal-delay: 0ms">Manifiesto</p>
 
-      <h2 id="manifesto-title" class="manifesto__title">
+      <h2 id="manifesto-title" class="section-head__title manifesto__title reveal-up" style="--reveal-delay: 70ms">
         La vitalidad no se consume. <em>Se cultiva.</em>
       </h2>
 
-      <div class="manifesto__divider" aria-hidden="true"></div>
+      <div
+        class="manifesto__divider reveal-up"
+        style="--reveal-delay: 140ms"
+        aria-hidden="true"
+      >
+      </div>
 
-      <p class="manifesto__lead">
+      <p class="section-head__lead manifesto__lead reveal-up" style="--reveal-delay: 140ms">
         VitalOcio nace para devolverle al cuidado su dimensión más humana: el juego, el encuentro,
         el movimiento y la pausa. Creamos experiencias y espacios donde la salud deja de ser una
         obligación y se convierte en una forma de habitar la vida.
       </p>
 
-      <p class="manifesto__body">
+      <p class="section-head__lead manifesto__body reveal-up" style="--reveal-delay: 210ms">
         Creemos en el ocio creativo como práctica de prevención: pequeño, cotidiano y colectivo. Un
         lugar para respirar, aprender y volver a empezar.
       </p>
 
-      <p class="manifesto__signature">VitalOcio</p>
+      <p class="manifesto__signature reveal-up" style="--reveal-delay: 280ms">VitalOcio</p>
     </div>
   </Container>
 </section>
@@ -138,17 +143,6 @@ import Container from '../ui/Container.astro';
 
   .manifesto__title {
     margin-block: 1.25rem 0;
-    color: var(--color-text-primary);
-    font-family: var(--font-display);
-    font-size: var(--text-h2);
-    font-weight: 500;
-    line-height: var(--text-h2--line-height);
-    letter-spacing: var(--text-h2--letter-spacing);
-  }
-
-  .manifesto__title em {
-    font-style: italic;
-    font-weight: 500;
   }
 
   .manifesto__divider {
@@ -160,17 +154,11 @@ import Container from '../ui/Container.astro';
 
   .manifesto__lead {
     max-width: 60ch;
-    color: var(--color-text-secondary);
-    font-size: var(--text-body-lg);
-    line-height: var(--text-body-lg--line-height);
   }
 
   .manifesto__body {
     max-width: 60ch;
     margin-block-start: 1.5rem;
-    color: var(--color-text-secondary);
-    font-size: var(--text-body-lg);
-    line-height: var(--text-body-lg--line-height);
   }
 
   .manifesto__signature {

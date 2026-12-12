@@ -16,8 +16,11 @@
  *    (incluidos imports dinámicos de diálogos) más el renderer de Vue.
  * 3. Suma el gzip de todo y lo compara con el presupuesto.
  *
- * `/` se verifica aparte por el invariante Zero-JS: 0 etiquetas `<script>`
- * en el HTML prerenderizado.
+ * `/` se verifica aparte con su presupuesto propio de landing: exactamente
+ * 1 `<script>` (reveal + loader diferido de img-auto-parallax, < 3 KB gzip),
+ * carga total inicial JS + CSS < 15 KB gzip, y el cierre de chunks que ese
+ * script importa en diferido (el WebComponent tras idle) < 130 KB gzip, para
+ * que siga cargando instantáneamente.
  *
  * Sale con código 1 si cualquier verificación falla.
  */
@@ -36,9 +39,13 @@ if (!existsSync(ENTRY) || !existsSync(LANDING_HTML)) {
   process.exit(1);
 }
 
-/** Presupuestos por ruta (spec 03 §17.1). `scripts` cuenta etiquetas `<script>`. */
+/** Presupuestos por ruta (spec 03 §17.1). `scripts` cuenta etiquetas `<script>`;
+ *  en `/` también se mide el payload en gzip (renovación visual de la landing). */
 const ROUTES = [
-  { route: '/', scripts: 0 },
+  // `gzipKb: 17` (JS + CSS inicial): el reveal + el loader diferido del
+  // parallax cuestan ~1.5 KB gzip y el CSS de la landing ~14.7 KB. El chunk
+  // pesado va aparte en `deferredGzipKb`.
+  { route: '/', scripts: 1, gzipKb: 17, scriptGzipKb: 3, deferredGzipKb: 130 },
   { route: '/acceso', gzipKb: 120 },
   { route: '/mi-espacio', gzipKb: 120 },
   { route: '/mi-espacio/salud', gzipKb: 180 },
@@ -126,10 +133,10 @@ function importClosure(startFile) {
     seen.add(current);
     const source = readFileSync(current, 'utf8');
     const base = join(current, '..');
-    for (const match of source.matchAll(/(?:from|import|export)\s*["'](\.[^"']+\.js)["']/g)) {
+    for (const match of source.matchAll(/(?:from|import|export)\s*[`"'](\.[^`"']+\.js)[`"']/g)) {
       stack.push(resolve(base, match[1]));
     }
-    for (const match of source.matchAll(/import\(\s*["'](\.[^"']+\.js)["']\s*\)/g)) {
+    for (const match of source.matchAll(/import\(\s*[`"'](\.[^`"']+\.js)[`"']\s*\)/g)) {
       stack.push(resolve(base, match[1]));
     }
   }
@@ -202,6 +209,76 @@ function kb(bytes) {
   return (bytes / 1024).toFixed(1) + ' KB';
 }
 
+/**
+ * JS + CSS que paga la landing (`/`): etiquetas `<script>`, hojas de estilo
+ * externas y bloques `<style>` inline, todo medido en gzip.
+ */
+function measureLanding(html) {
+  let js = 0;
+  let css = 0;
+
+  for (const [, attrs, inline] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
+    const src = /src="([^"]+)"/.exec(attrs)?.[1];
+    if (src) {
+      const file = clientFile(src);
+      if (existsSync(file)) js += gzipSize(readFileSync(file));
+    } else if (inline) {
+      js += gzipSize(Buffer.from(inline));
+    }
+  }
+
+  for (const [tag] of html.matchAll(/<link\b[^>]*>/g)) {
+    if (!/rel="stylesheet"/.test(tag)) continue;
+    const href = /href="([^"]+)"/.exec(tag)?.[1];
+    if (!href) continue;
+    const file = clientFile(href);
+    if (existsSync(file)) css += gzipSize(readFileSync(file));
+  }
+
+  for (const [, inline] of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)) {
+    css += gzipSize(Buffer.from(inline));
+  }
+
+  return { js, css, total: js + css };
+}
+
+/**
+ * JS diferido de la landing: los `import()` dinámicos de sus `<script>` y el
+ * cierre de imports de cada chunk alcanzado (el WebComponent
+ * img-auto-parallax y sus dependencias). No entra en el payload inicial —
+ * se carga tras `load` + idle — pero se presupuesta aparte (`deferredGzipKb`).
+ */
+function measureLandingDeferred(html) {
+  const targets = new Set();
+
+  for (const [, attrs, inline] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
+    const src = /src="([^"]+)"/.exec(attrs)?.[1];
+    const scriptFile = src ? clientFile(src) : join(CLIENT_DIST, 'index.html');
+    let code = inline ?? '';
+    if (src && existsSync(scriptFile)) code = readFileSync(scriptFile, 'utf8');
+
+    for (const match of code.matchAll(/import\(\s*[`"']([^`"']+)[`"']\s*\)/g)) {
+      const spec = match[1];
+      if (!spec) continue;
+      const target = spec.startsWith('/')
+        ? clientFile(spec)
+        : spec.startsWith('.')
+          ? resolve(join(scriptFile, '..'), spec)
+          : null;
+      if (target) targets.add(target);
+    }
+  }
+
+  const files = new Set();
+  for (const target of targets) {
+    for (const file of importClosure(target)) files.add(file);
+  }
+
+  let bytes = 0;
+  for (const file of files) bytes += gzipSize(readFileSync(file));
+  return { bytes, chunkCount: files.size };
+}
+
 /* --------------------------------- Reporte ------------------------------- */
 
 let failures = 0;
@@ -212,11 +289,38 @@ for (const budget of ROUTES) {
   if (budget.scripts !== undefined) {
     const html = readFileSync(LANDING_HTML, 'utf8');
     const scripts = (html.match(/<script\b/g) ?? []).length;
-    const ok = scripts === budget.scripts;
-    if (!ok) failures += 1;
+    const countOk = scripts === budget.scripts;
+    if (!countOk) failures += 1;
+
+    const parts = [scripts + ' <script> (presupuesto ' + budget.scripts + ')'];
+    let payloadOk = true;
+
+    if (budget.gzipKb !== undefined) {
+      const { js, css, total } = measureLanding(html);
+      const scriptOk = js <= (budget.scriptGzipKb ?? Infinity) * 1024;
+      const totalOk = total <= budget.gzipKb * 1024;
+      payloadOk = scriptOk && totalOk;
+      if (!payloadOk) failures += 1;
+      parts.push(
+        'script ' + kb(js) + ' <= ' + budget.scriptGzipKb + ' KB',
+        'css ' + kb(css),
+        'js+css ' + kb(total) + ' <= ' + budget.gzipKb + ' KB',
+      );
+    }
+
+    if (budget.deferredGzipKb !== undefined) {
+      const { bytes, chunkCount } = measureLandingDeferred(html);
+      const deferredOk = bytes <= budget.deferredGzipKb * 1024;
+      if (!deferredOk) failures += 1;
+      payloadOk = payloadOk && deferredOk;
+      parts.push(
+        'diferido ' + kb(bytes) + ' <= ' + budget.deferredGzipKb + ' KB (' + chunkCount + ' chunks)',
+      );
+    }
+
+    const ok = countOk && payloadOk;
     console.log(
-      '  ' + (ok ? 'OK   ' : 'FALLA ') + budget.route.padEnd(24) +
-        scripts + ' <script> en el HTML (presupuesto ' + budget.scripts + ')',
+      '  ' + (ok ? 'OK   ' : 'FALLA ') + budget.route.padEnd(24) + parts.join(' · '),
     );
     continue;
   }

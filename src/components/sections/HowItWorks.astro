@@ -1,0 +1,164 @@
+---
+import { CalendarCheck, Compass, Sprout } from '@lucide/astro';
+import Container from '../ui/Container.astro';
+---
+
+<section id="como-funciona" class="how py-section" aria-labelledby="how-title">
+  <Container size="content">
+    <header class="section-head reveal-up">
+      <p class="eyebrow section-head__eyebrow">Cómo funciona</p>
+
+      <h2 id="how-title" class="section-head__title">Tres pasos para <em>empezar</em>.</h2>
+
+      <p class="section-head__lead">
+        Del primer clic a tu primera experiencia: sin trámites ni ruido, con tu historial siempre
+        a mano.
+      </p>
+    </header>
+
+    <ol class="steps">
+      <li class="step reveal-up" style="--reveal-delay: 0ms">
+        <div class="step__head">
+          <span class="step__icon step__icon--cyan" aria-hidden="true">
+            <Compass size={22} stroke-width={1.75} />
+          </span>
+          <span class="step__index" aria-hidden="true">01</span>
+        </div>
+        <h3 class="step__title">Elige tu camino</h3>
+        <p class="step__desc">
+          Personas, espacios o empresas: cuéntanos qué buscas y entras al portal indicado con tu
+          intención ya registrada.
+        </p>
+      </li>
+
+      <li class="step reveal-up" style="--reveal-delay: 70ms">
+        <div class="step__head">
+          <span class="step__icon step__icon--lime" aria-hidden="true">
+            <CalendarCheck size={22} stroke-width={1.75} />
+          </span>
+          <span class="step__index" aria-hidden="true">02</span>
+        </div>
+        <h3 class="step__title">Agenda o reserva</h3>
+        <p class="step__desc">
+          Explora experiencias, sesiones y espacios con disponibilidad real, y reserva en pocos
+          toques desde cualquier dispositivo.
+        </p>
+      </li>
+
+      <li class="step reveal-up" style="--reveal-delay: 140ms">
+        <div class="step__head">
+          <span class="step__icon step__icon--amber" aria-hidden="true">
+            <Sprout size={22} stroke-width={1.75} />
+          </span>
+          <span class="step__index" aria-hidden="true">03</span>
+        </div>
+        <h3 class="step__title">Cultiva tu vitalidad</h3>
+        <p class="step__desc">
+          Asiste, guarda tu historial y deja que tus planes y programas crezcan contigo, sesión
+          tras sesión.
+        </p>
+      </li>
+    </ol>
+  </Container>
+</section>
+
+<style>
+  .section-head__eyebrow {
+    color: var(--color-brand-amber-ink);
+  }
+
+  .steps {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    gap: 2rem;
+    margin: 0;
+    margin-block-start: clamp(2rem, 4vw, 3rem);
+    padding: 0;
+    list-style: none;
+  }
+
+  .step {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .step__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-block-end: 0.25rem;
+  }
+
+  .step__icon {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: var(--radius-md);
+    position: relative;
+    z-index: 1;
+  }
+
+  .step__icon--cyan {
+    background-color: color-mix(in oklab, var(--vc-cyan) 14%, var(--color-bg-primary));
+    color: var(--color-brand-cyan-ink);
+  }
+
+  .step__icon--lime {
+    background-color: color-mix(in oklab, var(--vc-lime) 14%, var(--color-bg-primary));
+    color: var(--color-brand-lime-ink);
+  }
+
+  .step__icon--amber {
+    background-color: color-mix(in oklab, var(--vc-amber) 16%, var(--color-bg-primary));
+    color: var(--color-brand-amber-ink);
+  }
+
+  .step__index {
+    color: var(--color-text-muted);
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-style: italic;
+    font-weight: 500;
+  }
+
+  .step__title {
+    margin: 0;
+    color: var(--color-text-primary);
+    font-family: var(--font-display);
+    font-size: var(--text-h3);
+    font-weight: 500;
+    line-height: var(--text-h3--line-height);
+    letter-spacing: var(--text-h3--letter-spacing);
+  }
+
+  .step__desc {
+    margin: 0;
+    max-width: 34rem;
+    color: var(--color-text-secondary);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+
+  @media (min-width: 56rem) {
+    .steps {
+      grid-template-columns: repeat(3, 1fr);
+      gap: clamp(1.5rem, 3vw, 2.5rem);
+    }
+
+    /* Línea continua que une los tres pasos, por detrás de los chips. */
+    .steps::before {
+      content: "";
+      position: absolute;
+      inset-block-start: 1.375rem;
+      inset-inline: 6% 6%;
+      z-index: -1;
+      height: 2px;
+      background: linear-gradient(90deg, var(--vc-cyan), var(--vc-lime), var(--vc-amber));
+      opacity: 0.35;
+    }
+  }
+</style>

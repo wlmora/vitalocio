@@ -158,8 +158,9 @@ const {
         if (diff > 48 * 60 * 60 * 1000) return 'La sesión no puede durar más de 48 horas';
         return null;
       },
+      // `type="number"`: Vue entrega `number` (o `''` vacío), nunca `string`.
       capacityOverride: (v) => {
-        const t = v.trim();
+        const t = String(v ?? '').trim();
         if (t === '') return null;
         return /^\d+$/.test(t) && Number(t) >= 1 ? null : 'Mínimo 1 (o vacío)';
       },
@@ -178,8 +179,9 @@ function onEndsAtChange(value: string | null): void {
   onFieldInput('endsAt');
 }
 
-function intOrNull(raw: string): number | null {
-  const t = raw.trim();
+/** `v-model` de `type="number"` puede entregar `number`: se normaliza a texto. */
+function intOrNull(raw: string | number): number | null {
+  const t = String(raw ?? '').trim();
   if (t === '') return null;
   return Number(t);
 }

@@ -15,7 +15,7 @@ La Fase 1B dejó una landing estática impecable y un panel administrativo compl
 
 La entrega se apoya en seis decisiones estructurales:
 
-1. **La landing no cambia.** Sigue siendo SSG, estática y con **0 `<script>`**. El catálogo “público” vive en el portal autenticado; la landing enlaza a `/acceso?intent=...` y no consulta Supabase en runtime.
+1. **La landing no cambia de modelo.** Sigue siendo SSG, estática y con **1 `<script>`** (el micro-script inline de reveal al scroll, < 3 KB gzip; ver spec 01 §13.1). El catálogo “público” vive en el portal autenticado; la landing enlaza a `/acceso?intent=...` y no consulta Supabase en runtime.
 2. **`anon` sigue sin acceso a Supabase.** No se crean políticas para `anon` ni se expone la clave en el navegador. Todo dato de negocio exige sesión.
 3. **RLS sigue siendo la autoridad de las filas base**, pero el portal necesita dos proyecciones que `security_invoker` no puede resolver bien: historial enriquecido con servicios/espacios archivados y saldo agregado de un plan grupal. Para eso se añaden **RPCs `SECURITY DEFINER` acotadas**, no políticas amplias.
 4. **Las escrituras del usuario pasan solo por RPCs.** No hay `INSERT/UPDATE/DELETE` directo sobre `bookings`, `profiles`, `guardian_relations` ni `user_plans` desde el portal. Cada RPC revalida identidad, categoría, relación de acudiente y estado.
@@ -73,7 +73,7 @@ El resultado es un portal `/mi-espacio` con módulos por categoría, reservas de
 
 | ID | Decisión | Justificación |
 |---|---|---|
-| **D1** | `anon` sin acceso directo a Supabase; catálogo visible solo para `authenticated`. | Mantiene el invariante “Supabase solo servidor” y la landing SSG con 0 `<script>`. |
+| **D1** | `anon` sin acceso directo a Supabase; catálogo visible solo para `authenticated`. | Mantiene el invariante “Supabase solo servidor” y la landing SSG con su único `<script>` de reveal. |
 | **D2** | RLS como autoridad de filas base; proyecciones enriquecidas y agregados vía RPCs `SECURITY DEFINER` acotadas. | Evita abrir políticas amplias sobre `bookings` o `services` y resuelve historial archivado y saldo grupal. |
 | **D3** | Escrituras del usuario solo por RPCs; sin políticas directas de `INSERT/UPDATE/DELETE`. | Un único camino auditable, con validaciones de dominio y errores mapeables. |
 | **D4** | Vincular dependientes solo a perfiles `unclaimed`. | Nunca se secuestra una cuenta activa; el invitado conserva su historial al reclamar. |
@@ -92,7 +92,7 @@ El resultado es un portal `/mi-espacio` con módulos por categoría, reservas de
 
 | Superficie | Presupuesto | Verificación |
 |---|---|---|
-| `/` | **0 `<script>`** | `grep -c '<script' dist/index.html` → `0`. |
+| `/` | **1 `<script>`** (reveal + loader inline, < 3 KB gzip) + JS + CSS ≤ 17 KB gzip; chunk diferido `img-auto-parallax` ≤ 130 KB gzip | `npm run check:budgets`. |
 | `/acceso` | ≤ **120 KB gzip** | `gzip -c dist/client/.../acceso*.js | wc -c` + CSS. |
 | `/mi-espacio` (inicio) | ≤ **120 KB gzip** | SSR sin isla o isla mínima. |
 | Módulos `/mi-espacio/*` | ≤ **180 KB gzip** | Una isla por página como máximo. |
@@ -3803,7 +3803,7 @@ Cada subfase cierra con `npm run check` y `npm run build`. Las que tocan SQL añ
 - Suspendido → `/acceso?error=suspended`.
 - Sin perfil → `/acceso?error=profile`.
 - Intención visible en `user_intents` tras login con `?intent=`.
--`/` sigue con 0 `<script>`.
+-`/` sigue con exactamente 1 `<script>` (reveal).
 - `npm run check`, `npm run build`, `npm run db:test:pglite`.
 
 ### 1C.3 — Shell del portal y módulo `member` de lectura
@@ -3845,7 +3845,7 @@ Cada subfase cierra con `npm run check` y `npm run build`. Las que tocan SQL añ
 - Solape de espacio → `space_time_conflict`.
 - Cancelación antes/después del corte.
 - `npm run check`, `npm run build`, `npm run db:test:pglite`.
-- Presupuestos: `/mi-espacio/salud` ≤ 180 KB gzip (medido: ≈ 66 KB) y landing 0 `<script>`.
+- Presupuestos: `/mi-espacio/salud` ≤ 180 KB gzip (medido: ≈ 66 KB) y landing 1 `<script>` inicial (reveal + loader) ≤ 17 KB gzip de JS + CSS, más ≤ 130 KB gzip diferidos (`img-auto-parallax`).
 
 ### 1C.5 — Host partner, corporativo, intenciones y admin
 
@@ -3885,7 +3885,7 @@ Cada subfase cierra con `npm run check` y `npm run build`. Las que tocan SQL añ
 
 - `npm ci`, `npm run check`, `npm run build`, `npm run db:test:pglite`.
 - 133 aserciones en verde.
-- Landing 0 `<script>`.
+- Landing con exactamente 1 `<script>` (reveal).
 - `/acceso` ≤ 120 KB; módulos ≤ 180 KB.
 - Sin `any`, hex fuera de `global.css` ni `dark:` en componentes.
 - Cierre documentado.
@@ -3895,7 +3895,7 @@ Cada subfase cierra con `npm run check` y `npm run build`. Las que tocan SQL añ
 - **Comandos:** `npm run check` → 0 errores / 0 warnings / 0 hints (114 archivos,
   `astro check` + `vue-tsc --noEmit`); `npm run build` → completo; `npm run db:test:pglite`
   → **133 PASS, 0 FAIL** (78 core + 55 portal).
-- **Presupuestos (`npm run check:budgets`, nuevo):** `/` 0 `<script>`;
+- **Presupuestos (`npm run check:budgets`, nuevo):** `/` 1 `<script>` (reveal);
   `/acceso` 15.2 KB; `/mi-espacio` 13.6 KB; `/mi-espacio/salud` 67.0 KB;
   `/mi-espacio/espacios` 62.5 KB; `/mi-espacio/solicitudes` 55.0 KB;
   `/admin/solicitudes` 65.5 KB (presupuestos 120/120/180/180/150/180 KB).
@@ -4174,7 +4174,7 @@ npm run check:budgets   # presupuestos gzip + greps del bundle (§17.1, §17.4)
 
 | Superficie | Presupuesto | Cómo se mide |
 |---|---|---|
-| `/` | 0 `<script>` | `grep -c '<script' dist/index.html` → `0`. |
+| `/` | 1 `<script>` (reveal + loader inline, < 3 KB gzip); JS + CSS ≤ 17 KB gzip; diferido `img-auto-parallax` ≤ 130 KB gzip | `npm run check:budgets` (cuenta etiquetas y mide gzip inicial y diferido). |
 | `/acceso` | ≤ 120 KB gzip | Suma de JS + CSS de la ruta. |
 | `/mi-espacio` | ≤ 120 KB gzip | SSR; sin isla o isla mínima. |
 | `/mi-espacio/salud` | ≤ 180 KB gzip | `HealthPortal` + `SessionExplorer` (con `BookingDialog`) + `CancelDialog` por fila. |
@@ -4193,7 +4193,8 @@ npm run check:budgets   # presupuestos gzip + greps del bundle (§17.1, §17.4)
 **Cómo se mide (automatizado):** `npm run build && npm run check:budgets`
 (`scripts/check-budgets.mjs`) suma el gzip de `scripts`/`styles` de cada ruta en
 el manifiesto de build + el cierre de imports de sus islas (más el renderer de
-Vue), verifica 0 `<script>` en la landing y hace los greps de §17.3/§17.4 sobre
+Vue), verifica que la landing tenga exactamente 1 `<script>` (el reveal con
+`IntersectionObserver`) y hace los greps de §17.3/§17.4 sobre
 `dist/client`. Sale con código 1 ante cualquier incumplimiento.
 
 ### 17.2 Rendimiento de base de datos
@@ -4271,7 +4272,7 @@ Estos greps del bundle y de presupuestos están automatizados en
 
 ### 18.2 Landing y rendimiento
 
-- `/` con 0 `<script>`.
+- `/` con exactamente 1 `<script>` inicial (reveal + loader) y ≤ 17 KB gzip de JS + CSS, más ≤ 130 KB gzip diferidos (`img-auto-parallax`).
 - `/acceso` ≤ 120 KB gzip.
 - `/mi-espacio` ≤ 120 KB gzip.
 - Módulos ≤ 180 KB gzip.
@@ -4346,7 +4347,7 @@ Estos greps del bundle y de presupuestos están automatizados en
 
 ### 20.1 Decisiones cerradas (aprobadas)
 
-1. **`anon` sigue sin acceso directo a Supabase.** El catálogo vive en el portal autenticado y la landing mantiene SSG + 0 `<script>` enlazando vía `/acceso?intent=...`.
+1. **`anon` sigue sin acceso directo a Supabase.** El catálogo vive en el portal autenticado y la landing mantiene SSG + su único `<script>` (reveal al scroll) enlazando vía `/acceso?intent=...`.
 2. **Portal corporativo en solo lectura** de campañas/actividades + CTA hacia `/mi-espacio/solicitudes?intent=corporate_client`.
 3. **`host_partner` puede reservar todos los espacios `available`** (consultorios, terraza, salones) en estado `pending` con importe estimado hasta confirmación del admin.
 4. **Cancelación antes del corte (24 h en `app_settings`) devuelve automáticamente el saldo al plan**; selección automática del plan con vencimiento más próximo, con override opcional.
@@ -4497,7 +4498,7 @@ package.json                    # db:test:pglite compuesto + check:budgets
 - [ ] Las islas no importan Supabase.
 - [ ] Sin `any`, hex fuera de `global.css` ni `dark:`.
 - [ ] 133 aserciones PGlite en verde.
-- [ ] Landing con 0 `<script>`.
+- [ ] Landing con exactamente 1 `<script>` inicial (reveal + loader) y ≤ 17 KB gzip de JS + CSS (≤ 130 KB gzip diferidos).
 
 ---
 

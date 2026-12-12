@@ -233,15 +233,16 @@ const {
           ? null
           : 'Usa minúsculas, números y guiones',
       title: (v) => (v.trim().length >= 3 ? null : 'Mínimo 3 caracteres'),
+      // `type="number"`: Vue entrega `number` (o `''` vacío), nunca `string`.
       durationMinutes: (v) => {
-        const t = v.trim();
+        const t = String(v ?? '').trim();
         if (t === '') return null;
         return /^\d+$/.test(t) && Number(t) >= 15 && Number(t) <= 1440
           ? null
           : 'Entre 15 y 1440 minutos (o vacío)';
       },
       capacity: (v) => {
-        const t = v.trim();
+        const t = String(v ?? '').trim();
         if (t === '') return null;
         return /^\d+$/.test(t) && Number(t) >= 1 ? null : 'Mínimo 1 (o vacío)';
       },
@@ -268,8 +269,9 @@ watch(price, () => {
   priceError.value = null;
 });
 
-function intOrNull(raw: string): number | null {
-  const t = raw.trim();
+/** `v-model` de `type="number"` puede entregar `number`: se normaliza a texto. */
+function intOrNull(raw: string | number): number | null {
+  const t = String(raw ?? '').trim();
   if (t === '') return null;
   return Number(t);
 }

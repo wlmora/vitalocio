@@ -20,24 +20,38 @@ const mobile = await getImage({
 ---
 
 <section class="hero surface-dark" aria-labelledby="hero-title">
-  <picture class="hero__media">
-    <source
-      media="(max-width: 47.999rem)"
-      srcset={mobile.src}
-      width={mobile.attributes.width}
-      height={mobile.attributes.height}
-      type="image/webp"
-    />
-    <img
-      src={desktop.src}
+  <div class="hero__media">
+    <!-- LCP: el `<picture>` estático pinta al instante, sin esperar JS. -->
+    <picture>
+      <source
+        media="(max-width: 47.999rem)"
+        srcset={mobile.src}
+        width={mobile.attributes.width}
+        height={mobile.attributes.height}
+        type="image/webp"
+      />
+      <img
+        src={desktop.src}
+        alt=""
+        width={desktop.attributes.width}
+        height={desktop.attributes.height}
+        fetchpriority="high"
+        decoding="async"
+        class="hero__image"
+      />
+    </picture>
+
+    <!-- Capa de parallax 3D (img-auto-parallax): invisible (opacity 0) hasta
+         que el loader diferido de pages/index.astro la registra, le pasa la
+         URL de `getImage()` que corresponde al viewport y recibe
+         `parallax-ready`. Sin JS o con prefers-reduced-motion jamás se pinta. -->
+    <img-auto-parallax
+      class="hero__parallax"
       alt=""
-      width={desktop.attributes.width}
-      height={desktop.attributes.height}
-      fetchpriority="high"
-      decoding="async"
-      class="hero__image"
-    />
-  </picture>
+      aria-hidden="true"
+      data-desktop-src={desktop.src}
+      data-mobile-src={mobile.src}></img-auto-parallax>
+  </div>
 
   <div class="hero__scrim" aria-hidden="true"></div>
 
@@ -46,7 +60,10 @@ const mobile = await getImage({
          reciben el data-astro-cid del padre y perderían el z-index. -->
     <div class="hero__content-wrap">
       <div class="hero__content">
-        <p class="eyebrow hero__eyebrow">Salud, prevención y ocio creativo</p>
+        <p class="eyebrow hero__badge">
+          <span class="hero__badge-dot" aria-hidden="true"></span>
+          Salud, prevención y ocio creativo
+        </p>
 
         <h1 id="hero-title" class="hero__title">
           Tu vitalidad merece un espacio para <em>florecer</em>.
@@ -58,7 +75,12 @@ const mobile = await getImage({
         </p>
 
         <div class="hero__actions">
-          <Button href="/#manifiesto" variant="primary" size="lg">Conoce VitalOcio</Button>
+          <Button href="/#manifiesto" variant="primary" size="lg" class="shadow-glow-cyan">
+            Conoce VitalOcio
+          </Button>
+          <Button href="/acceso?intent=member" variant="secondary" size="lg">
+            Quiero empezar
+          </Button>
         </div>
       </div>
     </div>
@@ -81,13 +103,42 @@ const mobile = await getImage({
     inset: 0;
     z-index: 0;
     display: block;
+    overflow: hidden;
   }
 
-  .hero__image {
+  /* El `<picture>` llena al contenedor; la capa de parallax se superpone. */
+  .hero__media > picture {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .hero__image,
+  .hero__parallax {
     width: 100%;
     height: 100%;
     object-fit: cover;
     object-position: 72% center;
+  }
+
+  /* Capa WebComponent: recorta igual que el `<picture>` (el componente lee
+     object-fit/object-position del host) y solo aparece con `data-live`,
+     cuando emite `parallax-ready`. El scrim (z-index: 1) vive fuera de este
+     contexto de apilamiento, así que sigue cubriéndola y protegiendo el
+     contraste AA del titular y los CTA. */
+  .hero__parallax {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: block;
+    opacity: 0;
+    transition: opacity 700ms var(--ease-expo);
+  }
+
+  .hero__parallax[data-live] {
+    opacity: 1;
   }
 
   .hero__scrim {
@@ -119,8 +170,36 @@ const mobile = await getImage({
     max-width: 38rem;
   }
 
-  .hero__eyebrow {
+  /* Badge luminoso: píldora translúcida con punto cian y halo en bucle. */
+  .hero__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: fit-content;
+    padding: 0.5rem 0.875rem;
+    border: 1px solid color-mix(in oklab, var(--vc-cyan) 45%, transparent);
+    border-radius: var(--radius-pill);
+    background-color: color-mix(in oklab, var(--vc-navy-950) 55%, transparent);
     color: var(--color-brand-cyan-ink);
+  }
+
+  .hero__badge-dot {
+    position: relative;
+    flex-shrink: 0;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--vc-cyan);
+  }
+
+  .hero__badge-dot::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border: 1.5px solid var(--vc-cyan);
+    border-radius: var(--radius-pill);
+    opacity: 0;
+    animation: var(--animate-beacon);
   }
 
   .hero__title {
@@ -152,6 +231,41 @@ const mobile = await getImage({
     margin-block-start: 2rem;
   }
 
+  /* Entrada del primer pintado: reutiliza el keyframe global
+     `reveal-up-rise` para no duplicar CSS. Escalonado 80 ms. */
+  .hero__content > * {
+    animation: reveal-up-rise 850ms var(--ease-expo) both;
+  }
+
+  .hero__badge {
+    animation-delay: 0ms;
+  }
+
+  .hero__title {
+    animation-delay: 80ms;
+  }
+
+  .hero__lead {
+    animation-delay: 160ms;
+  }
+
+  .hero__actions {
+    animation-delay: 240ms;
+  }
+
+  /* Variante quieta: todo el contenido visible, sin halos en movimiento. */
+  @media (prefers-reduced-motion: reduce) {
+    .hero__content > *,
+    .hero__badge-dot::after {
+      animation: none;
+    }
+
+    /* La capa de parallax ni se carga ni se pinta: manda la imagen estática. */
+    .hero__parallax {
+      display: none;
+    }
+  }
+
   @media (min-width: 48rem) {
     .hero {
       align-items: center;
@@ -159,7 +273,8 @@ const mobile = await getImage({
       padding-block: 10rem 5rem;
     }
 
-    .hero__image {
+    .hero__image,
+    .hero__parallax {
       object-position: 68% center;
     }
 
