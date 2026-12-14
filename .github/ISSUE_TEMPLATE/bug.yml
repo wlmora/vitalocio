@@ -1,0 +1,33 @@
+name: Reporte de Error (Bug)
+description: Reportar un fallo visual, error de validación o comportamiento inesperado
+title: "[BUG]: "
+labels: ["triage", "bug"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Módulo donde ocurre el fallo
+      options:
+        - Landing Page Pública (/)
+        - Acceso / Autenticación (/acceso)
+        - Portal Usuario (/mi-espacio)
+        - Panel Administrador (/admin)
+        - Otro
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducir el error
+      placeholder: "1. Ir a '/admin/espacios'\n2. Hacer clic en 'Nuevo espacio'\n3. Llenar capacidad y guardar..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual_vs_expected
+    attributes:
+      label: Qué ocurrió vs. Qué debería ocurrir
+      placeholder: "Ocurrió: Error en consola 'e.trim is not a function'.\nEsperado: Debe guardar el espacio y mostrar notificación de éxito."
+    validations:
+      required: true

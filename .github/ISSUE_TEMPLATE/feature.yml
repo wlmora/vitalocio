@@ -1,0 +1,46 @@
+name: Nueva Funcionalidad (Feature)
+description: Solicitar una mejora visual, nuevo módulo o ajuste funcional en VitalOcio
+title: "[FEAT]: "
+labels: ["triage", "feature"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área o Módulo afectado
+      options:
+        - Landing Page Pública (/)
+        - Acceso / Autenticación (/acceso)
+        - Portal Usuario (/mi-espacio)
+        - Panel Administrador (/admin)
+        - Base de Datos / Seguridad (Supabase)
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: ¿Qué problema resuelve o qué necesidad existe?
+      description: Describe claramente qué falta hoy desde la perspectiva del usuario.
+      placeholder: "Ej. Actualmente la landing page carga en modo oscuro y no tiene un botón visible para cambiar a modo claro."
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Comportamiento esperado (Criterios iniciales)
+      description: ¿Cómo sabremos que está bien hecho?
+      placeholder: "- Debe existir un botón accesible en el Header.\n- Al hacer clic alterna entre Claro y Oscuro.\n- Debe recordar la preferencia al recargar."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Prioridad sugerida
+      options:
+        - Media (Próximo ciclo)
+        - Alta (Bloquea experiencia clave)
+        - Baja (Mejora estética menor)
+    validations:
+      required: true
