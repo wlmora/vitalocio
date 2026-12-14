@@ -952,7 +952,7 @@ Estructura:
 - Navegación principal (`<nav aria-label="Principal">`) con enlaces de `siteConfig.nav`.
 - Grupo de acciones a la derecha: `ThemeToggle` (solo con `showThemeToggle`, 44×44, iconos `sun`/`moon` con `aria-hidden`) y CTA desde `siteConfig.cta`; orden de tabulación marca → navegación → toggle → CTA.
 - Desktop: una fila, container `max-w-wide`, altura cómoda.
-- Mobile: dos filas. Primera: logotipo + CTA. Segunda: enlaces en una fila con `flex-wrap` y `gap`. No hay hamburguesa, `<details>` ni JavaScript; con pocos enlaces es más fiable y accesible.
+- Mobile: dos filas. Primera: logotipo + `ThemeToggle` + CTA (el toggle vive siempre en la fila superior, en estilo fantasma sin borde). Segunda: enlaces en una fila con `flex-wrap` y `gap`. No hay hamburguesa, `<details>` ni JavaScript; con pocos enlaces es más fiable y accesible.
 - Los enlaces tienen `min-height: 44px` y padding horizontal suficiente.
 - El Header overlay reserva espacio superior en el Hero; el Hero añade `padding-top` para que el H1 no quede debajo.
 

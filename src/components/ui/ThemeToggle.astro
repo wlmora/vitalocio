@@ -10,12 +10,14 @@ import { Moon, Sun } from '@lucide/astro';
   aria-label="Cambiar a modo oscuro"
 >
   <span class="theme-toggle__icons" aria-hidden="true">
-    <Moon class="theme-toggle__icon theme-toggle__icon--moon" size={18} stroke-width={1.8} />
-    <Sun class="theme-toggle__icon theme-toggle__icon--sun" size={18} stroke-width={1.8} />
+    <Moon class="theme-toggle__icon theme-toggle__icon--moon" size={20} stroke-width={1.7} />
+    <Sun class="theme-toggle__icon theme-toggle__icon--sun" size={20} stroke-width={1.7} />
   </span>
 </button>
 
 <style>
+  /* Fantasma: sin borde ni fondo en reposo — solo icono; el área táctil sigue
+     siendo 44×44 y el fondo sutil aparece al hover/foco. */
   .theme-toggle {
     display: inline-flex;
     align-items: center;
@@ -23,7 +25,7 @@ import { Moon, Sun } from '@lucide/astro';
     inline-size: 44px;
     block-size: 44px;
     padding: 0;
-    border: 1px solid color-mix(in oklab, currentColor 55%, transparent);
+    border: 0;
     border-radius: var(--radius-pill);
     background-color: transparent;
     color: var(--color-text-secondary);
@@ -33,27 +35,30 @@ import { Moon, Sun } from '@lucide/astro';
     transition:
       color 160ms var(--ease-organic),
       background-color 160ms var(--ease-organic),
-      border-color 160ms var(--ease-organic),
       transform 160ms var(--ease-organic);
   }
 
   .theme-toggle:active {
-    transform: scale(0.94);
+    transform: scale(0.95);
   }
 
   @media (hover: hover) and (pointer: fine) {
     .theme-toggle:hover {
       color: var(--color-text-primary);
-      background-color: color-mix(in oklab, currentColor 10%, transparent);
-      border-color: color-mix(in oklab, currentColor 70%, transparent);
+      background-color: color-mix(in oklab, currentColor 8%, transparent);
+    }
+
+    .theme-toggle:hover .theme-toggle__icons {
+      transform: rotate(18deg) scale(1.08);
     }
   }
 
   .theme-toggle__icons {
     position: relative;
     display: block;
-    inline-size: 1.125rem;
-    block-size: 1.125rem;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    transition: transform 180ms var(--ease-organic);
   }
 
   .theme-toggle__icon {
@@ -61,7 +66,7 @@ import { Moon, Sun } from '@lucide/astro';
     inset: 0;
     margin: auto;
     opacity: 0;
-    transform: scale(0.8) rotate(-24deg);
+    transform: scale(0.7) rotate(-32deg);
     transition:
       opacity 180ms var(--ease-organic),
       transform 180ms var(--ease-organic);
@@ -81,13 +86,13 @@ import { Moon, Sun } from '@lucide/astro';
 
   html.light .theme-toggle__icon--sun {
     opacity: 0;
-    transform: scale(0.8) rotate(24deg);
+    transform: scale(0.7) rotate(32deg);
   }
 
   @media (prefers-color-scheme: dark) {
     :root:not(.light) .theme-toggle__icon--moon {
       opacity: 0;
-      transform: scale(0.8) rotate(-24deg);
+      transform: scale(0.7) rotate(-32deg);
     }
 
     :root:not(.light) .theme-toggle__icon--sun {
@@ -98,7 +103,7 @@ import { Moon, Sun } from '@lucide/astro';
 
   html.dark .theme-toggle__icon--moon {
     opacity: 0;
-    transform: scale(0.8) rotate(-24deg);
+    transform: scale(0.7) rotate(-32deg);
   }
 
   html.dark .theme-toggle__icon--sun {

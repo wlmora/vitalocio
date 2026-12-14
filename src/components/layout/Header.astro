@@ -13,7 +13,7 @@ interface Props {
 const { variant = 'solid', showThemeToggle = false } = Astro.props;
 ---
 
-<header class:list={['header', `header--${variant}`, showThemeToggle && 'header--with-toggle']}>
+<header class:list={['header', `header--${variant}`]}>
   {variant === 'overlay' && <div class="header__scrim" aria-hidden="true"></div>}
 
   <Container size="wide">
@@ -102,6 +102,17 @@ const { variant = 'solid', showThemeToggle = false } = Astro.props;
     color: inherit;
     text-decoration: none;
     touch-action: manipulation;
+    transition: transform 180ms var(--ease-organic);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .header__brand:hover {
+      transform: scale(1.03);
+    }
+  }
+
+  .header__brand:active {
+    transform: scale(0.98);
   }
 
   .header__nav {
@@ -156,17 +167,11 @@ const { variant = 'solid', showThemeToggle = false } = Astro.props;
 
   @media (max-width: 47.999rem) {
     .header__bar {
-      grid-template-columns: 1fr auto;
+      grid-template-columns: auto 1fr auto;
       grid-template-areas:
-        "brand cta"
-        "nav nav";
-      gap: 0.5rem 1rem;
-    }
-
-    .header--with-toggle .header__bar {
-      grid-template-areas:
-        "brand cta"
-        "nav toggle";
+        "brand toggle cta"
+        "nav nav nav";
+      gap: 0.5rem 0.75rem;
     }
 
     .header__brand {
@@ -178,8 +183,8 @@ const { variant = 'solid', showThemeToggle = false } = Astro.props;
       justify-content: flex-start;
     }
 
-    /* El toggle pasa a la segunda fila para no comprimir la marca ni el CTA
-       en 320 px; el orden de tabulación del DOM no cambia. */
+    /* El toggle vive siempre en la fila superior, entre la marca y el CTA;
+       el orden de tabulación del DOM no cambia. */
     .header__actions {
       display: contents;
     }
@@ -192,6 +197,17 @@ const { variant = 'solid', showThemeToggle = false } = Astro.props;
     .header__cta {
       grid-area: cta;
       justify-self: end;
+    }
+  }
+
+  /* 320–400 px: la marca cede ancho para que el toggle no desborde la fila superior. */
+  @media (max-width: 24.999rem) {
+    .header__brand :global(.brand-logo img) {
+      width: clamp(6.5rem, 30vw, 8.5rem) !important;
+    }
+
+    .header__cta :global(.btn) {
+      padding-inline: 0.875rem;
     }
   }
 </style>

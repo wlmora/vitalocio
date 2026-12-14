@@ -189,3 +189,9 @@ Aprobada por el usuario tras la implementación inicial: **toda la landing cambi
 - Header `overlay`: fuera los tokens locales ivory/slate forzados, el foco cyan local y el logo dark forzado; scrim superior con `--color-bg-primary`.
 - `.skip-link` y la aurora `light-cove` también siguen el tema (tokens semánticos / opacidad reducida en claro).
 - Verificación: ninguna sección de la landing lleva `.surface-*`; contraste AA del Hero/Header medido en claro y oscuro; `check` + `build` + `check:budgets` en verde.
+
+## 7. Refinamiento mobile y toggle fantasma (2026-12-14)
+
+- **Hero mobile claro:** el scrim vertical ya no satura el tercio superior (96% a 32% desde abajo → 60% a 64% → transparente a 92%); la zona de texto conserva ≥88% de velo en ambos temas y la foto emerge sobre esa altura sin sobreexponerse.
+- **Toggle siempre en la fila superior del header**, también en mobile (`brand toggle cta` / `nav nav nav`); por debajo de 400 px la marca cede ancho (`clamp(6.5rem, 30vw, 8.5rem)`) y el CTA reduce su padding.
+- **`ThemeToggle` fantasma:** sin borde ni fondo en reposo (área táctil 44×44 intacta), icono 20 px que rota/escala al hover y fondo sutil solo en hover; el logotipo del header escala 1.03 al hover y 0.98 al activar.
