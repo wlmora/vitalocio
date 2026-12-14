@@ -7,7 +7,7 @@ import { siteConfig } from '../../data/site';
 const year = new Date().getFullYear();
 ---
 
-<footer class="surface-dark footer">
+<footer class="footer">
   <div class="footer__glows" aria-hidden="true">
     <div class="footer__glow"></div>
   </div>
@@ -71,8 +71,7 @@ const year = new Date().getFullYear();
     overflow: hidden;
     pointer-events: none;
     /* Mismo fundido vertical que la banda Manifiesto (4rem en cada borde):
-       el halo ámbar nace y muere dentro del marino, de modo que la costura
-       entre ambas secciones se lee como una sola superficie continua. */
+       el halo ámbar nace y muere dentro de la sección sin corte recto. */
     mask-image: linear-gradient(
       to bottom,
       transparent 0,

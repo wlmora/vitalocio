@@ -2,7 +2,7 @@
 import Container from '../ui/Container.astro';
 ---
 
-<section id="manifiesto" class="manifesto surface-dark" aria-labelledby="manifesto-title">
+<section id="manifiesto" class="manifesto" aria-labelledby="manifesto-title">
   <div class="manifesto__glows" aria-hidden="true">
     <div class="manifesto__glow manifesto__glow--cyan animate-halo"></div>
     <div class="manifesto__glow manifesto__glow--lime"></div>
@@ -54,8 +54,7 @@ import Container from '../ui/Container.astro';
     pointer-events: none;
     /* Disuelve los halos antes de los bordes superior e inferior de la sección
        para que el recorte de overflow:hidden nunca sea visible como un corte recto.
-       El mismo fundido de 4rem se replica en el Footer: la costura marina se lee
-       como una sola superficie. */
+       El mismo fundido de 4rem se replica en el Footer. */
     mask-image: linear-gradient(
       to bottom,
       transparent 0,

@@ -566,14 +566,14 @@ Por eso los `Badge` usan `--color-text-primary` (navy/ivory) y comunican el tono
 - **Sin clase en `<html>`:** sigue la preferencia del sistema (`color-scheme: light dark`).
 - **`html.light`:** fuerza claro (`color-scheme: only light`).
 - **`html.dark`:** fuerza oscuro (`color-scheme: only dark`).
-- **`.surface-light` / `.surface-dark`:** fuerzan una superficie concreta, independientemente del tema de página. Se usan en Hero, Manifesto, Footer y previews del UI Kit.
+- **`.surface-light` / `.surface-dark`:** fuerzan una superficie concreta, independientemente del tema de página. **Solo quedan para los previews del UI Kit (§11): la landing no usa superficies forzadas** — Hero, Manifesto, FinalCta y Footer siguen el tema global de `<html>` (enmienda tema global 2026-12-14, ver T-001 §6).
 - **Preferencia persistida (landing):** `#vc-theme-boot` en `BaseLayout.astro` lee `localStorage['vc-theme']` (`'light'` | `'dark'`) antes del primer pintado, añade la clase correspondiente en `<html>` y fija `style.colorScheme`; sin valor válido se mantiene el tema del sistema. El botón `ThemeToggle` del Header solo se renderiza con `showThemeToggle`, escribe siempre el tema resuelto opuesto y actualiza `aria-pressed`/`aria-label`.
 
 #### Reglas críticas
 
 1. `light-dark()` solo resuelve si hay `color-scheme` en el elemento o en un ancestro.
 2. Los tokens semánticos deben ser **custom properties no registradas**. No usar `@property --color-* { syntax: '<color>' }`: eso congela el valor resuelto y rompe la herencia de `light-dark()`.
-3. `.light` y `.dark` se aplican **solo en `<html>`**. Para forzar una sección se usan `.surface-light` / `.surface-dark`, que fijan tokens, `background-color`, `color` y `color-scheme` de forma explícita.
+3. `.light` y `.dark` se aplican **solo en `<html>`**. Para forzar una sección se usan `.surface-light` / `.surface-dark`, que fijan tokens, `background-color`, `color` y `color-scheme` de forma explícita; **la landing no los usa** (solo los previews del UI Kit): ninguna sección ni componente de la landing fuerza un tema contrario al de página.
 4. No usar utilidades `dark:` ni `@media (prefers-color-scheme: dark)` dentro de componentes. Toda la variación vive en tokens.
 5. En una superficie forzada, reaplicar las propiedades heredadas que usen color: `color`, `accent-color`, `caret-color`, `fill`, `stroke`. Las superficies de esta spec lo hacen.
 6. `<meta name="color-scheme" content="light dark">` y `:root { color-scheme: light dark; }` son obligatorios para evitar FOUC y adaptar controles nativos, scrollbars y canvas.
@@ -943,12 +943,12 @@ interface Props {
 
 Variantes:
 
-- **`overlay` (landing):** `position: absolute`, sobre el Hero, texto ivory, sin fondo sólido. Un pseudo-elemento superior aplica un scrim navy (`navy 82%` → transparente) para garantizar contraste sobre las ondas claras de la imagen. No es sticky.
+- **`overlay` (landing):** `position: absolute`, sobre el Hero, texto por tokens semánticos del tema global, sin fondo sólido. Un pseudo-elemento superior aplica un scrim `color-mix(--color-bg-primary 92% → transparente)` que voltea con el tema para garantizar contraste sobre la imagen. No es sticky.
 - **`solid` (UI Kit y futuras páginas):** `position: relative`, fondo `--color-bg-primary`, borde inferior `--color-border-subtle`, texto principal.
 
 Estructura:
 
-- `BrandLogo` a la izquierda, con la variante `dark` forzada en overlay (también con `.light`/`.dark` en `<html>`: el Hero siempre es oscuro).
+- `BrandLogo` a la izquierda; la variante visible sigue el tema global (`--brand-logo-*-display` de `:root`/`html.light`/`html.dark`), también en overlay, porque el scrim del Hero voltea con `--color-bg-primary`.
 - Navegación principal (`<nav aria-label="Principal">`) con enlaces de `siteConfig.nav`.
 - Grupo de acciones a la derecha: `ThemeToggle` (solo con `showThemeToggle`, 44×44, iconos `sun`/`moon` con `aria-hidden`) y CTA desde `siteConfig.cta`; orden de tabulación marca → navegación → toggle → CTA.
 - Desktop: una fila, container `max-w-wide`, altura cómoda.
@@ -958,8 +958,7 @@ Estructura:
 
 Foco:
 
-- Sobre overlay, `--color-focus-ring` local es cyan.
-- Sobre solid, el token global (navy en claro, cyan en oscuro).
+- El token global en ambas variantes (navy en claro, cyan en oscuro); el scrim del overlay voltea con el tema, así que el anillo conserva contraste en los dos modos.
 - No se elimina el outline en ningún estado.
 
 ### 8.3 `Footer.astro` (D9)
@@ -968,9 +967,9 @@ Ruta: `src/components/layout/Footer.astro`.
 
 Diseño:
 
-- Superficie `.surface-dark` para cerrar la página con el mismo lenguaje del Hero.
+- Superficie pública del tema global (sin `.surface-dark`): el fondo y los textos voltean con `<html>`; el glow ámbar se conserva difuminado.
 - Container con:
-  - `BrandLogo` (variante dark por `.surface-dark`) y tagline “Ocio creativo para la vitalidad”.
+  - `BrandLogo` (la variante visible sigue el tema global) y tagline “Ocio creativo para la vitalidad”.
   - Una o dos columnas de navegación desde `siteConfig.footerNav`.
   - Bloque de contacto solo si `siteConfig.contactEmail` existe; si no, se omite por completo.
   - Línea inferior con copyright dinámico de build (`new Date().getFullYear()`) y enlace “Volver arriba” a `#top`.
@@ -1116,7 +1115,7 @@ Reglas:
 `src/components/sections/ManifestoBand.astro`:
 
 ```astro
-<section id="manifiesto" class="manifesto surface-dark" aria-labelledby="manifesto-title">
+<section id="manifiesto" class="manifesto" aria-labelledby="manifesto-title">
   <div class="manifesto__glow manifesto__glow--cyan" aria-hidden="true"></div>
   <div class="manifesto__glow manifesto__glow--lime" aria-hidden="true"></div>
   <div class="container">
@@ -1133,7 +1132,7 @@ Reglas:
 
 ### 10.2 Estilo
 
-- Ancho completo, fondo `--vc-navy-950`, texto ivory y secundario slate 300.
+- Ancho completo, fondo del tema global (`--color-bg-primary` heredado del `body`), texto semántico primario/secundario según el tema.
 - Contenido alineado a la izquierda dentro de un contenedor centrado de máximo `56rem`.
 - Eyebrow cyan con tracking amplio.
 - H2 en Lora, `--text-h2`, con una frase en italic.
@@ -1169,7 +1168,7 @@ Orden de `src/pages/index.astro`, todo estático salvo el micro-script de reveal
 2. **`ManifestoBand.astro`** — contenido con `reveal-up` y `--reveal-delay`.
 3. **`EcosystemBento.astro`** — grid bento “Ecosistema VitalOcio” con 3 tarjetas `card-glow` enteras como `<a>`: Salud personal/familiar (`/acceso?intent=member`), Coworking y terraza (`/acceso?intent=host_partner`) y Programas corporativos (`/acceso?intent=corporate_client`); iconos `@lucide/astro`, sección con `light-cove` en variante `--quiet`.
 4. **`HowItWorks.astro`** — 3 pasos (“Elige tu camino”, “Agenda o reserva”, “Cultiva tu vitalidad”) unidos por una línea de gradiente cyan → lima → ámbar en ≥ 56rem.
-5. **`FinalCta.astro`** — CTA envolvente sobre `surface-dark` con `light-cove` completo.
+5. **`FinalCta.astro`** — CTA envolvente del tema global con `light-cove` (opacidad reducida en claro vía `html.light`).
 
 Reglas comunes:
 

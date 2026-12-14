@@ -64,12 +64,8 @@ const { variant = 'solid', showThemeToggle = false } = Astro.props;
     position: absolute;
     inset-inline: 0;
     inset-block-start: 0;
-    color: var(--vc-ivory-50);
-    --color-text-primary: var(--vc-ivory-50);
-    --color-text-secondary: var(--vc-slate-300);
-    --color-focus-ring: var(--vc-cyan);
-    --brand-logo-light-display: none;
-    --brand-logo-dark-display: block;
+    /* Sin tokens locales forzados: texto, foco y logo siguen el tema global
+       (el scrim inferior usa --color-bg-primary y voltea con él). */
   }
 
   .header__scrim {
@@ -78,9 +74,9 @@ const { variant = 'solid', showThemeToggle = false } = Astro.props;
     z-index: -1;
     background: linear-gradient(
       to bottom,
-      color-mix(in oklab, var(--vc-navy-950) 92%, transparent) 0%,
-      color-mix(in oklab, var(--vc-navy-950) 86%, transparent) 55%,
-      color-mix(in oklab, var(--vc-navy-950) 55%, transparent) 82%,
+      color-mix(in oklab, var(--color-bg-primary) 92%, transparent) 0%,
+      color-mix(in oklab, var(--color-bg-primary) 86%, transparent) 55%,
+      color-mix(in oklab, var(--color-bg-primary) 55%, transparent) 82%,
       transparent 100%
     );
     pointer-events: none;
@@ -138,7 +134,7 @@ const { variant = 'solid', showThemeToggle = false } = Astro.props;
     }
 
     .header--overlay .header__link:hover {
-      background-color: color-mix(in oklab, var(--vc-ivory-50) 10%, transparent);
+      background-color: color-mix(in oklab, var(--color-text-primary) 10%, transparent);
     }
   }
 

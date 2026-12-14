@@ -19,7 +19,7 @@ const mobile = await getImage({
 });
 ---
 
-<section class="hero surface-dark" aria-labelledby="hero-title">
+<section class="hero" aria-labelledby="hero-title">
   <div class="hero__media">
     <!-- LCP: el `<picture>` estático pinta al instante, sin esperar JS. -->
     <picture>
@@ -145,17 +145,17 @@ const mobile = await getImage({
     position: absolute;
     inset: 0;
     z-index: 1;
-    /* Mobile: navy sólido bajo el texto y desvanecido en el tercio superior.
-       Medido sobre el cielo más claro de referencia: cian ≥ 4.5:1 e ivory ≥ 9:1
-       en la zona donde viven eyebrow, H1 y lead. */
+    /* Mobile: fondo primario sólido bajo el texto y desvanecido en el tercio
+       superior. El token voltea con el tema (`light-dark()`), así que el texto
+       semántico conserva contraste AA en claro y en oscuro. */
     background: linear-gradient(
       to top,
-      var(--vc-navy-950) 0%,
-      color-mix(in oklab, var(--vc-navy-950) 98%, transparent) 45%,
-      color-mix(in oklab, var(--vc-navy-950) 96%, transparent) 65%,
-      color-mix(in oklab, var(--vc-navy-950) 90%, transparent) 75%,
-      color-mix(in oklab, var(--vc-navy-950) 70%, transparent) 85%,
-      color-mix(in oklab, var(--vc-navy-950) 35%, transparent) 94%,
+      var(--color-bg-primary) 0%,
+      color-mix(in oklab, var(--color-bg-primary) 98%, transparent) 45%,
+      color-mix(in oklab, var(--color-bg-primary) 96%, transparent) 65%,
+      color-mix(in oklab, var(--color-bg-primary) 90%, transparent) 75%,
+      color-mix(in oklab, var(--color-bg-primary) 70%, transparent) 85%,
+      color-mix(in oklab, var(--color-bg-primary) 35%, transparent) 94%,
       transparent 100%
     );
     pointer-events: none;
@@ -179,7 +179,7 @@ const mobile = await getImage({
     padding: 0.5rem 0.875rem;
     border: 1px solid color-mix(in oklab, var(--vc-cyan) 45%, transparent);
     border-radius: var(--radius-pill);
-    background-color: color-mix(in oklab, var(--vc-navy-950) 55%, transparent);
+    background-color: var(--color-bg-surface);
     color: var(--color-brand-cyan-ink);
   }
 
@@ -282,21 +282,21 @@ const mobile = await getImage({
       background:
         linear-gradient(
           to bottom,
-          color-mix(in oklab, var(--vc-navy-950) 72%, transparent) 0%,
+          color-mix(in oklab, var(--color-bg-primary) 72%, transparent) 0%,
           transparent 22%
         ),
         linear-gradient(
           90deg,
-          color-mix(in oklab, var(--vc-navy-950) 95%, transparent) 0%,
-          color-mix(in oklab, var(--vc-navy-950) 88%, transparent) 40%,
-          color-mix(in oklab, var(--vc-navy-950) 76%, transparent) 62%,
-          color-mix(in oklab, var(--vc-navy-950) 55%, transparent) 78%,
-          color-mix(in oklab, var(--vc-navy-950) 28%, transparent) 90%,
+          color-mix(in oklab, var(--color-bg-primary) 95%, transparent) 0%,
+          color-mix(in oklab, var(--color-bg-primary) 88%, transparent) 40%,
+          color-mix(in oklab, var(--color-bg-primary) 76%, transparent) 62%,
+          color-mix(in oklab, var(--color-bg-primary) 55%, transparent) 78%,
+          color-mix(in oklab, var(--color-bg-primary) 28%, transparent) 90%,
           transparent 100%
         ),
         linear-gradient(
           to top,
-          color-mix(in oklab, var(--vc-navy-950) 70%, transparent) 0%,
+          color-mix(in oklab, var(--color-bg-primary) 70%, transparent) 0%,
           transparent 26%
         );
     }

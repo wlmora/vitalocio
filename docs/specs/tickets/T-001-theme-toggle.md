@@ -1,7 +1,7 @@
 # T-001 — Selector de tema Claro / Oscuro en el Header de la landing
 
 > **Issue:** [#1 — [FEAT] Agregar selector de tema Claro / Oscuro en el Header de la Landing Page](https://github.com/wlmora/vitalocio/issues/1)
-> **Estado:** aprobado e implementado
+> **Estado:** aprobado e implementado — incluye la enmienda de tema global aprobada el 2026-12-14 (toda la landing voltea claro/oscuro sin excepciones; ver §6)
 > **Prioridad:** baja (mejora estética / preferencia de usuario)
 > **Ámbito:** landing pública `/` (`Header` en variante `overlay`) y arranque de tema en `BaseLayout`.
 > **Depende de:** `AGENTS.md` §2–§3, `docs/specs/01-arquitectura-y-sistema-diseno.md` §7.4, §8.2, §11.3, §13.1.
@@ -35,7 +35,7 @@ Esto exige enmendar `AGENTS.md` §2, spec 01 §13.1/§15.2 y ampliar `landingRev
 | **D1** | Clave `vc-theme` en `localStorage` con valores `'light'` \| `'dark'`. Ausencia de clave = seguir al sistema. | Contrato mínimo, alineado con el nombre del producto; no se añade el tercer estado “Sistema” al botón. |
 | **D2** | El arranque vive en `BaseLayout.astro` (páginas públicas), no solo en la landing. | La preferencia sobrevive a la navegación a `/acceso` y `/403` sin volver a parpadear. `/ui-kit` conserva su selector de QA, que reinicia a “Sistema” al cargar. |
 | **D3** | El botón solo se renderiza en el Header de la landing (`variant="overlay"`), mediante prop explícita. | El issue es de landing; portales y `/ui-kit` no cambian. |
-| **D4** | El Header `overlay` sigue forzando la variante **dark** de `BrandLogo` (`--brand-logo-light-display: none`, `--brand-logo-dark-display: block`). El tema de página no altera el logo sobre el Hero. | El Hero es `.surface-dark` en ambos temas: invertir el logo lo volvería invisible. En `solid` (acceso, 403) el logo sí sigue al tema. |
+| **D4** | ~~El Header `overlay` fuerza la variante dark del logo; el Hero es siempre oscuro.~~ **Superseded por la enmienda §6:** el Header `overlay` y el Hero siguen el tema global (scrim con `var(--color-bg-primary)`, logo y textos por tokens semánticos). | El requisito vigente (2026-12-14) es que **toda** la landing volteee claro/oscuro sin excepciones; los scrims tokenizados garantizan contraste en ambos temas. |
 | **D5** | Sin Vue. El click handler vive en el script de landing ya existente; el arranque es un inline `is:inline`. | Cero hidratación; se mantiene el modelo Zero-JS. |
 
 ### 2.1 Archivos afectados (previsto)
@@ -98,23 +98,23 @@ Comprobar que tras navegar a `/acceso` y volver a `/` la clase persiste. Probar 
 
 ---
 
-### AC-3 — `BrandLogo` y textos correctos sobre el Hero oscuro en ambos temas
+### AC-3 — `BrandLogo` y textos correctos sobre el Hero en ambos temas (enmendado §6)
 
-**Dado** el Header `overlay` sobre el Hero (`.surface-dark`) en modo claro y en modo oscuro,
+**Dado** el Header `overlay` sobre el Hero en modo claro y en modo oscuro,
 **cuando** se cambia el tema,
-**entonces** el logotipo y los textos del Header permanecen legibles: el logo usa siempre la variante para fondo oscuro y no se invierte con el tema de página.
+**entonces** el logotipo y los textos del Header permanecen legibles **y voltean con el tema global**: el scrim usa `var(--color-bg-primary)`, el logo sigue `--brand-logo-*-display` de la raíz y los textos usan tokens semánticos.
 
-- En la landing, `.brand-logo__variant--light` computa `display: none` y `.brand-logo__variant--dark` computa `display: block` **tanto en `.light` como en `.dark`** (el Hero sigue siendo oscuro).
-- Los enlaces del Header conservan `--color-text-secondary` ivory/slate-300 del overlay; el contraste texto/fondo ≥ 4.5:1 y el del logotipo (objeto gráfico) ≥ 3:1 contra el scrim.
-- En el Header `solid` (`/acceso`, `/403`), el logo sí sigue al tema: claro → variante light, oscuro → variante dark.
+- En la landing, con `.light`: `.brand-logo__variant--light` visible y `--color-text-primary` navy-950; con `.dark`: variante dark e ivory. Ninguna sección de la landing usa `.surface-dark` (solo los previews del UI Kit).
+- El contraste texto/fondo es ≥ 4.5:1 y el del logotipo (objeto gráfico) ≥ 3:1 contra el scrim en ambos temas.
+- En el Header `solid` (`/acceso`, `/403`), igual: el logo sigue al tema.
 - Alternar no produce salto de layout: el ancho del logo no cambia (`--brand-logo-width`) y el Header conserva su alto.
 
 **Verificación**
 
 ```js
 // En /, con .light y luego .dark
-getComputedStyle(document.querySelector('.brand-logo__variant--light')).display // 'none'
-getComputedStyle(document.querySelector('.brand-logo__variant--dark')).display  // 'block'
+getComputedStyle(document.querySelector('.brand-logo__variant--light')).display // 'block' / 'none'
+getComputedStyle(document.querySelector('.brand-logo__variant--dark')).display  // 'none' / 'block'
 ```
 
 Revisar contraste con DevTools (selector de color sobre el scrim) en ambos temas y medir CLS en el panel Performance durante el toggle (`≤ 0.05`).
@@ -179,3 +179,13 @@ Salida esperada: `OK /` con `2 <script>` y todas las rutas en `OK`; cualquier `F
 - **Portales:** siguen el tema del sistema; el arranque no se añade a `PortalLayout`/`AdminLayout` en este ticket.
 - **`theme-color`:** las metas siguen `prefers-color-scheme`; un override manual puede dejar la barra del navegador con el color del sistema. Se acepta como deuda menor fuera de alcance.
 - **Primer render sin JS:** sin JavaScript no hay toggle ni persistencia; el sitio mantiene el comportamiento actual (tema del sistema).
+
+## 6. Enmienda — Tema global en toda la landing (2026-12-14)
+
+Aprobada por el usuario tras la implementación inicial: **toda la landing cambia de tema sin excepción de componentes**. Esta enmienda supersede D4 y el AC-3 original (Hero/Header siempre oscuros).
+
+- Se retiran `.surface-dark` de `Hero`, `ManifestoBand`, `FinalCta` y `Footer`. Las clases `.surface-*` quedan solo para los previews del UI Kit.
+- Hero: los scrims pasan de `--vc-navy-950` crudo a `color-mix(--color-bg-primary …)` (voltea con `light-dark()`); el badge usa `--color-bg-surface` sólido. La foto es el mismo asset en ambos temas (miráse como media, no como superficie): el velo del scrim es lo que voltea.
+- Header `overlay`: fuera los tokens locales ivory/slate forzados, el foco cyan local y el logo dark forzado; scrim superior con `--color-bg-primary`.
+- `.skip-link` y la aurora `light-cove` también siguen el tema (tokens semánticos / opacidad reducida en claro).
+- Verificación: ninguna sección de la landing lleva `.surface-*`; contraste AA del Hero/Header medido en claro y oscuro; `check` + `build` + `check:budgets` en verde.

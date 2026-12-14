@@ -341,8 +341,8 @@ html.dark {
     transform: translateY(-200%);
     border-radius: var(--radius-pill);
     border: 2px solid var(--vc-cyan);
-    background-color: var(--vc-navy-950);
-    color: var(--vc-ivory-50);
+    background-color: var(--color-bg-elevated);
+    color: var(--color-text-primary);
     padding: 0.75rem 1.25rem;
     font-size: var(--text-sm);
     font-weight: 600;
@@ -522,6 +522,27 @@ html.dark {
 /* Variante quieta: misma luz, menos intensidad (secciones claras). */
 .light-cove__aurora--quiet {
   opacity: 0.5;
+}
+
+/* En claro la aurora completa se lava a pastel suave sobre el fondo claro;
+   en oscuro conserva su intensidad sobre el marino. Cubre el claro explícito
+   (`.light`) y el claro del sistema sin clase (`:root:not(.dark)`). */
+html.light .light-cove__aurora {
+  opacity: 0.6;
+}
+
+html.light .light-cove__aurora--quiet {
+  opacity: 0.35;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not(.dark) .light-cove__aurora {
+    opacity: 0.6;
+  }
+
+  :root:not(.dark) .light-cove__aurora--quiet {
+    opacity: 0.35;
+  }
 }
 
 @keyframes cove-drift {
