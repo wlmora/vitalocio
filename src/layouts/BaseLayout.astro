@@ -14,6 +14,7 @@ interface Props {
   description?: string;
   noindex?: boolean;
   headerVariant?: 'overlay' | 'solid';
+  showThemeToggle?: boolean;
   image?: string;
   imageAlt?: string;
 }
@@ -23,6 +24,7 @@ const {
   description = siteConfig.description,
   noindex = false,
   headerVariant = 'solid',
+  showThemeToggle = false,
   image,
   imageAlt = siteConfig.ogImageAlt,
 } = Astro.props;
@@ -49,6 +51,17 @@ const ogLocale = siteConfig.locale.replace('-', '_');
 <!doctype html>
 <html lang="es">
   <head>
+    <script is:inline id="vc-theme-boot">
+      try {
+        const theme = localStorage.getItem('vc-theme');
+        if (theme === 'light' || theme === 'dark') {
+          document.documentElement.classList.add(theme);
+          document.documentElement.style.colorScheme = theme;
+        }
+      } catch {
+        /* Almacenamiento bloqueado: se usa el tema del sistema. */
+      }
+    </script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
@@ -91,7 +104,7 @@ const ogLocale = siteConfig.locale.replace('-', '_');
   <body id="top">
     <a href="#contenido" class="skip-link">Saltar al contenido</a>
 
-    <Header variant={headerVariant} />
+    <Header variant={headerVariant} showThemeToggle={showThemeToggle} />
 
     <main id="contenido" tabindex="-1">
       <slot />

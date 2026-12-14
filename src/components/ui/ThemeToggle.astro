@@ -1,0 +1,108 @@
+---
+import { Moon, Sun } from '@lucide/astro';
+---
+
+<button
+  type="button"
+  class="theme-toggle"
+  data-theme-toggle
+  aria-pressed="false"
+  aria-label="Cambiar a modo oscuro"
+>
+  <span class="theme-toggle__icons" aria-hidden="true">
+    <Moon class="theme-toggle__icon theme-toggle__icon--moon" size={18} stroke-width={1.8} />
+    <Sun class="theme-toggle__icon theme-toggle__icon--sun" size={18} stroke-width={1.8} />
+  </span>
+</button>
+
+<style>
+  .theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 44px;
+    block-size: 44px;
+    padding: 0;
+    border: 1px solid color-mix(in oklab, currentColor 55%, transparent);
+    border-radius: var(--radius-pill);
+    background-color: transparent;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      color 160ms var(--ease-organic),
+      background-color 160ms var(--ease-organic),
+      border-color 160ms var(--ease-organic),
+      transform 160ms var(--ease-organic);
+  }
+
+  .theme-toggle:active {
+    transform: scale(0.94);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .theme-toggle:hover {
+      color: var(--color-text-primary);
+      background-color: color-mix(in oklab, currentColor 10%, transparent);
+      border-color: color-mix(in oklab, currentColor 70%, transparent);
+    }
+  }
+
+  .theme-toggle__icons {
+    position: relative;
+    display: block;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+  }
+
+  .theme-toggle__icon {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    opacity: 0;
+    transform: scale(0.8) rotate(-24deg);
+    transition:
+      opacity 180ms var(--ease-organic),
+      transform 180ms var(--ease-organic);
+  }
+
+  /* El icono muestra la acción disponible: luna en claro, sol en oscuro.
+     La regla sin clase cubre el seguimiento del sistema sin JS. */
+  .theme-toggle__icon--moon {
+    opacity: 1;
+    transform: none;
+  }
+
+  html.light .theme-toggle__icon--moon {
+    opacity: 1;
+    transform: none;
+  }
+
+  html.light .theme-toggle__icon--sun {
+    opacity: 0;
+    transform: scale(0.8) rotate(24deg);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not(.light) .theme-toggle__icon--moon {
+      opacity: 0;
+      transform: scale(0.8) rotate(-24deg);
+    }
+
+    :root:not(.light) .theme-toggle__icon--sun {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  html.dark .theme-toggle__icon--moon {
+    opacity: 0;
+    transform: scale(0.8) rotate(-24deg);
+  }
+
+  html.dark .theme-toggle__icon--sun {
+    opacity: 1;
+    transform: none;
+  }
+</style>

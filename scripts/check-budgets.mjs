@@ -17,10 +17,11 @@
  * 3. Suma el gzip de todo y lo compara con el presupuesto.
  *
  * `/` se verifica aparte con su presupuesto propio de landing: exactamente
- * 1 `<script>` (reveal + loader diferido de img-auto-parallax, < 3 KB gzip),
- * carga total inicial JS + CSS < 15 KB gzip, y el cierre de chunks que ese
- * script importa en diferido (el WebComponent tras idle) < 130 KB gzip, para
- * que siga cargando instantáneamente.
+ * 2 `<script>` (arranque inline del tema + reveal/loader diferido de
+ * img-auto-parallax, < 3 KB gzip combinados), carga total inicial JS +
+ * CSS < 17 KB gzip, y el cierre de chunks que el script de reveal importa en
+ * diferido (el WebComponent tras idle) < 130 KB gzip, para que siga cargando
+ * instantáneamente.
  *
  * Sale con código 1 si cualquier verificación falla.
  */
@@ -42,10 +43,10 @@ if (!existsSync(ENTRY) || !existsSync(LANDING_HTML)) {
 /** Presupuestos por ruta (spec 03 §17.1). `scripts` cuenta etiquetas `<script>`;
  *  en `/` también se mide el payload en gzip (renovación visual de la landing). */
 const ROUTES = [
-  // `gzipKb: 17` (JS + CSS inicial): el reveal + el loader diferido del
-  // parallax cuestan ~1.5 KB gzip y el CSS de la landing ~14.7 KB. El chunk
-  // pesado va aparte en `deferredGzipKb`.
-  { route: '/', scripts: 1, gzipKb: 17, scriptGzipKb: 3, deferredGzipKb: 130 },
+  // `gzipKb: 17` (JS + CSS inicial): el arranque de tema + reveal + loader
+  // diferido del parallax cuestan ~1.9 KB gzip y el CSS de la landing ~15 KB.
+  // El chunk pesado va aparte en `deferredGzipKb`.
+  { route: '/', scripts: 2, gzipKb: 17, scriptGzipKb: 3, deferredGzipKb: 130 },
   { route: '/acceso', gzipKb: 120 },
   { route: '/mi-espacio', gzipKb: 120 },
   { route: '/mi-espacio/salud', gzipKb: 180 },
