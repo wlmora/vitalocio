@@ -12,16 +12,16 @@ import { siteConfig } from './src/data/site';
 
 /**
  * El prefetch de Astro inyecta un `<script type="module">` en todas las
- * páginas, incluida la landing. La landing carga un único micro-script: el
- * reveal al scroll + el loader diferido de `img-auto-parallax` (< 3 KB gzip,
- * verificado por `check:budgets`). Este hook retira solo el chunk de prefetch
- * y exige que el único `<script>` restante sea ese reveal (su fuente
- * contiene `IntersectionObserver`). Además valida el único JS diferido que la
- * landing se permite: todo `import()` de ese script debe resolver a un chunk
- * cuyo cierre de imports estáticos contenga el WebComponent
- * `img-auto-parallax`; un chunk ajeno rompe el build. Los enlaces de
- * `/admin` conservan `data-astro-prefetch`, así que la precarga sigue activa
- * en el panel.
+ * páginas, incluida la landing. La landing carga exactamente dos scripts:
+ * el arranque inline del tema (`#vc-theme-boot`, bloqueante, sin `src`) y
+ * el micro-script de reveal al scroll + loader diferido de
+ * `img-auto-parallax` (< 3 KB gzip, verificado por `check:budgets`). Este
+ * hook retira solo el chunk de prefetch y exige que los dos `<script>`
+ * restantes sean esos (el reveal contiene `IntersectionObserver` y su
+ * `import()` diferido exclusivo es `img-auto-parallax`). Un tercer script o
+ * un chunk diferido ajeno rompen el build. Los enlaces de `/admin`
+ * conservan `data-astro-prefetch`, así que la precarga sigue activa en el
+ * panel.
  */
 function landingRevealGuard(): AstroIntegration {
   /** Cierre de imports estáticos de un chunk (los `import()` dinámicos no). */
@@ -78,15 +78,30 @@ function landingRevealGuard(): AstroIntegration {
           }
 
           const scripts = [...stripped.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
-          if (scripts.length > 1) {
+          if (scripts.length !== 2) {
             throw new Error(
-              `La landing tiene ${scripts.length} <script>: se permite solo el reveal + loader diferido.`,
+              `La landing tiene ${scripts.length} <script>: se permiten exactamente el arranque de tema (#vc-theme-boot) y el reveal + loader diferido.`,
             );
           }
 
           const clientRoot = fileURLToPath(new URL('.', candidate));
+          let bootScripts = 0;
           for (const [, attrs = '', inline = ''] of scripts) {
             const src = /src="([^"]+)"/.exec(attrs)?.[1];
+            const isBoot = /\bid="vc-theme-boot"/.test(attrs);
+            if (isBoot) {
+              bootScripts += 1;
+              if (src) {
+                throw new Error(
+                  'El script #vc-theme-boot de la landing debe ser inline (sin src).',
+                );
+              }
+              if (/\bimport\s*\(/.test(inline)) {
+                throw new Error('El script #vc-theme-boot no puede cargar chunks diferidos.');
+              }
+              continue;
+            }
+
             let source: string;
             let sourceFile: string;
             if (src) {
@@ -102,7 +117,7 @@ function landingRevealGuard(): AstroIntegration {
             }
             if (!source.includes('IntersectionObserver')) {
               throw new Error(
-                'El único script permitido en la landing es el reveal al scroll (IntersectionObserver).',
+                'El script de reveal de la landing debe incluir IntersectionObserver.',
               );
             }
 
@@ -134,9 +149,14 @@ function landingRevealGuard(): AstroIntegration {
               }
             }
           }
+          if (bootScripts !== 1) {
+            throw new Error(
+              'La landing debe incluir exactamente un script inline #vc-theme-boot.',
+            );
+          }
 
           logger.info(
-            'Landing verificada: 1 <script> (reveal + loader; chunk diferido = img-auto-parallax; prefetch retirado).',
+            'Landing verificada: 2 <script> (#vc-theme-boot + reveal/loader; chunk diferido = img-auto-parallax; prefetch retirado).',
           );
           return;
         }

@@ -1,7 +1,7 @@
 # T-001 — Selector de tema Claro / Oscuro en el Header de la landing
 
 > **Issue:** [#1 — [FEAT] Agregar selector de tema Claro / Oscuro en el Header de la Landing Page](https://github.com/wlmora/vitalocio/issues/1)
-> **Estado:** propuesta — pendiente de aprobación explícita (no implementar aún)
+> **Estado:** aprobado e implementado
 > **Prioridad:** baja (mejora estética / preferencia de usuario)
 > **Ámbito:** landing pública `/` (`Header` en variante `overlay`) y arranque de tema en `BaseLayout`.
 > **Depende de:** `AGENTS.md` §2–§3, `docs/specs/01-arquitectura-y-sistema-diseno.md` §7.4, §8.2, §11.3, §13.1.

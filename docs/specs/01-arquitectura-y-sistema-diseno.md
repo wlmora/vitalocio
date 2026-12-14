@@ -15,7 +15,7 @@ VitalOcio se construirá como una landing estática ultrarrápida con Astro 7 y 
 
 La arquitectura se apoya en cinco principios:
 
-1. **Zero-JS por defecto, con dos excepciones acotadas:** la landing se renderiza en build y ningún componente se hidrata. Excepción 1: un micro-script inline (reveal al hacer scroll con `IntersectionObserver` + loader diferido del WebComponent `img-auto-parallax` del Hero, importado tras `load` + `requestIdleCallback`; < 3 KB gzip inicial) validado por `landingRevealGuard` en cada build. Excepción 2: el único chunk diferido permitido es el de `img-auto-parallax` (≤ 130 KB gzip), cargado fuera del camino crítico; el `<picture>` estático del Hero (`fetchpriority="high"`) pinta la imagen al instante y el WebComponent solo se superpone tras `parallax-ready`.
+1. **Zero-JS por defecto, con tres excepciones acotadas:** la landing se renderiza en build y ningún componente se hidrata. Excepción 1: `#vc-theme-boot`, script inline bloqueante en `<head>` que aplica el tema guardado antes del primer pintado (~0.3 KB). Excepción 2: un micro-script inline (reveal al hacer scroll con `IntersectionObserver` + loader diferido del WebComponent `img-auto-parallax` del Hero, importado tras `load` + `requestIdleCallback`; juntos < 3 KB gzip inicial) validado por `landingRevealGuard` en cada build. Excepción 3: el único chunk diferido permitido es el de `img-auto-parallax` (≤ 130 KB gzip), cargado fuera del camino crítico; el `<picture>` estático del Hero (`fetchpriority="high"`) pinta la imagen al instante y el WebComponent solo se superpone tras `parallax-ready`.
 2. **Tokens semánticos, no colores sueltos:** los componentes consumen tokens; la paleta cruda vive únicamente en `src/styles/global.css`.
 3. **Tema nativo y moderno:** `light-dark()` con `color-scheme`, clases `.light` / `.dark` en `<html>` y superficies forzadas para secciones oscuras.
 4. **Rendimiento como requisito de diseño:** una sola imagen LCP por breakpoint, fuentes self-hosted y JavaScript casi nulo en la landing (solo el reveal, sin hidratación ni terceros).
@@ -270,7 +270,7 @@ Carpetas futuras, no creadas en esta fase:
 ### 5.3 Modelo de renderizado
 
 - **Landing y UI Kit:** SSG. Astro genera HTML estático en `dist/`. No hay `prerender = false` en esta fase.
-- **JavaScript de landing:** ≤ 3 KB gzip inicial (solo un micro-script inline: reveal + loader diferido de `img-auto-parallax`) + ≤ 130 KB gzip diferidos (el chunk del WebComponent tras idle). No se usan directivas `client:*`, analítica ni scripts de terceros.
+- **JavaScript de landing:** ≤ 3 KB gzip inicial (dos scripts inline: arranque de tema `#vc-theme-boot` + reveal con loader diferido de `img-auto-parallax`) + ≤ 130 KB gzip diferidos (el chunk del WebComponent tras idle). No se usan directivas `client:*`, analítica ni scripts de terceros.
 - **UI Kit:** puede incluir un script inline pequeño para el selector de tema; ese JavaScript no se comparte con la landing.
 - **Vue:** la dependencia y la configuración quedan preparadas, pero la integración `@astrojs/vue` no se registra en `astro.config.ts` hasta que exista la primera isla real. Astro incluye el entrypoint cliente de cada renderer en el bundle aunque no haya islas, por lo que registrarla ahora emitiría un chunk de Vue sin uso. Verificado: sin renderers, `dist/` no contiene archivos `.js`.
 - **SSR futuro:** cuando existan portales privados, se añadirá un adaptador y rutas con `prerender = false`; la landing seguirá siendo estática.
@@ -567,6 +567,7 @@ Por eso los `Badge` usan `--color-text-primary` (navy/ivory) y comunican el tono
 - **`html.light`:** fuerza claro (`color-scheme: only light`).
 - **`html.dark`:** fuerza oscuro (`color-scheme: only dark`).
 - **`.surface-light` / `.surface-dark`:** fuerzan una superficie concreta, independientemente del tema de página. Se usan en Hero, Manifesto, Footer y previews del UI Kit.
+- **Preferencia persistida (landing):** `#vc-theme-boot` en `BaseLayout.astro` lee `localStorage['vc-theme']` (`'light'` | `'dark'`) antes del primer pintado, añade la clase correspondiente en `<html>` y fija `style.colorScheme`; sin valor válido se mantiene el tema del sistema. El botón `ThemeToggle` del Header solo se renderiza con `showThemeToggle`, escribe siempre el tema resuelto opuesto y actualiza `aria-pressed`/`aria-label`.
 
 #### Reglas críticas
 
@@ -936,6 +937,7 @@ Props:
 ```ts
 interface Props {
   variant?: 'overlay' | 'solid';
+  showThemeToggle?: boolean;
 }
 ```
 
@@ -946,9 +948,9 @@ Variantes:
 
 Estructura:
 
-- `BrandLogo` a la izquierda, con la variante `dark` forzada en overlay.
+- `BrandLogo` a la izquierda, con la variante `dark` forzada en overlay (también con `.light`/`.dark` en `<html>`: el Hero siempre es oscuro).
 - Navegación principal (`<nav aria-label="Principal">`) con enlaces de `siteConfig.nav`.
-- CTA a la derecha desde `siteConfig.cta`; si no existe, no se renderiza.
+- Grupo de acciones a la derecha: `ThemeToggle` (solo con `showThemeToggle`, 44×44, iconos `sun`/`moon` con `aria-hidden`) y CTA desde `siteConfig.cta`; orden de tabulación marca → navegación → toggle → CTA.
 - Desktop: una fila, container `max-w-wide`, altura cómoda.
 - Mobile: dos filas. Primera: logotipo + CTA. Segunda: enlaces en una fila con `flex-wrap` y `gap`. No hay hamburguesa, `<details>` ni JavaScript; con pocos enlaces es más fiable y accesible.
 - Los enlaces tienen `min-height: 44px` y padding horizontal suficiente.
@@ -1210,7 +1212,7 @@ Reglas comunes:
 - No persiste en `localStorage` en esta fase; es una herramienta de QA, no una preferencia de usuario.
 - Script inline pequeño, solo en `/ui-kit`; no se comparte con la landing.
 - No se usa Vue para este toggle.
-- El selector no debe introducir FOUC en la landing porque no existe allí.
+- El selector de la landing es independiente (`ThemeToggle` en el Header overlay + `#vc-theme-boot` en `BaseLayout`); su arranque limpia/hereda según `localStorage['vc-theme']` y `/ui-kit` reinicia a “Sistema” al cargar.
 
 ### 11.4 Componentes mínimos
 
@@ -1220,6 +1222,7 @@ Reglas comunes:
 | `Button` | `src/components/ui/Button.astro` | `variant?: 'primary' \| 'secondary' \| 'ghost'`; `size?: 'sm' \| 'md' \| 'lg'`; `href?`; `type?`; slot. |
 | `Badge` | `src/components/ui/Badge.astro` | `tone?: 'cyan' \| 'lime' \| 'amber' \| 'magenta' \| 'neutral'`; slot. Texto siempre `--color-text-primary`; el tono se expresa con punto y borde. |
 | `Card` | `src/components/ui/Card.astro` | `interactive?: boolean`; slot. |
+| `ThemeToggle` | `src/components/ui/ThemeToggle.astro` | Botón 44×44 sin props; iconos `sun`/`moon` con `aria-hidden`, `aria-pressed`/`aria-label` sincronizados por el script de landing. |
 
 Reglas:
 
@@ -1349,7 +1352,7 @@ La página sigue siendo accesible por URL directa para el equipo. No se protege 
 
 | Métrica | Objetivo |
 | --- | --- |
-| JavaScript en `/` | **≤ 3 KB gzip** (solo el micro-script inline: reveal al scroll + loader diferido; sin hidratación, sin analítica, sin terceros). El chunk pesado de `img-auto-parallax` va en diferido (≤ 130 KB gzip). |
+| JavaScript en `/` | **≤ 3 KB gzip** (dos scripts inline: arranque de tema `#vc-theme-boot` + reveal al scroll con loader diferido; sin hidratación, sin analítica, sin terceros). El chunk pesado de `img-auto-parallax` va en diferido (≤ 130 KB gzip). |
 | JS + CSS en `/` | **≤ 17 KB gzip** inicial (medido por `check:budgets`). |
 | JavaScript en `/ui-kit` | ≤ 2 KB para el selector de tema. |
 | HTML de `/` | ≤ 40 KB sin comprimir. |
@@ -1394,9 +1397,9 @@ Los presupuestos son criterios de aceptación, no estimaciones. Si un asset los 
 - Reset selectivo de namespaces para evitar colores, tamaños y sombras no usados.
 - Sin `backdrop-filter` en áreas grandes; sin filtros costosos.
 - Animaciones solo de `transform`/`opacity`.
-- La landing no incluye `client:*`, `ViewTransitions`, scripts de terceros ni analítica. Su único `<script>` es el reveal inline con `IntersectionObserver` (estados ocultos bajo `html.js-reveal`, visibles sin JS o con `prefers-reduced-motion`).
+- La landing no incluye `client:*`, `ViewTransitions`, scripts de terceros ni analítica. Sus dos `<script>` son `#vc-theme-boot` (inline, bloqueante, solo aplica `vc-theme` antes del primer pintado) y el reveal inline con `IntersectionObserver` (estados ocultos bajo `html.js-reveal`, visibles sin JS o con `prefers-reduced-motion`).
 - El script del UI Kit se carga solo en esa ruta.
-- La integración `landingRevealGuard` retira el chunk de prefetch y falla el build si la landing tuviera más de un `<script>` o si ese script no contuviera `IntersectionObserver`.
+- La integración `landingRevealGuard` retira el chunk de prefetch y falla el build si la landing no tuviera exactamente esos dos `<script>` o si el reveal no contuviera `IntersectionObserver`.
 - Verificar en `dist/` que `index.html` no referencia chunks JS externos de la landing (el reveal va inline) y que el runtime de Vue no se envía sin islas. La integración `@astrojs/vue` se registra solo al añadir la primera isla.
 
 ### 13.5 Caching y despliegue (checklist de hosting)
@@ -1486,7 +1489,7 @@ npm run preview         # revisión del build
 | Zoom | 200% y reflow a 320 px. |
 | Red | Slow 4G; fuentes bloqueadas para ver fallback. |
 | SEO | `view-source`, canonical, OG, `robots.txt`, sitemap, noindex del UI Kit. |
-| Build | `dist/client/index.html` con solo el micro-script inicial (1 `<script>`); su único `import()` dinámico resuelve al chunk de `img-auto-parallax`; `dist/ui-kit/index.html` con noindex. |
+| Build | `dist/client/index.html` con exactamente 2 `<script>` (`#vc-theme-boot` inline + reveal); el único `import()` dinámico del reveal resuelve al chunk de `img-auto-parallax`; `dist/ui-kit/index.html` con noindex. |
 
 ### 15.3 Greps de control
 
@@ -1526,8 +1529,8 @@ Los resultados deben ser cero o estar justificados en un comentario de revisión
 
 - [ ] `npm run check` termina con 0 errores.
 - [ ] `npm run build` termina con éxito y genera `dist/`.
-- [ ] La landing no hidrata componentes: su único JS inicial es el micro-script inline (< 3 KB gzip) y su único chunk diferido es `img-auto-parallax` (≤ 130 KB gzip, tras `load` + idle).
-- [ ] `dist/client/index.html` tiene exactamente 1 `<script>` y ningún chunk JS externo en el HTML.
+- [ ] La landing no hidrata componentes: su JS inicial son dos scripts inline (`#vc-theme-boot` + reveal, < 3 KB gzip) y su único chunk diferido es `img-auto-parallax` (≤ 130 KB gzip, tras `load` + idle).
+- [ ] `dist/client/index.html` tiene exactamente 2 `<script>` y ningún chunk JS externo en el HTML.
 - [ ] El UI Kit está `noindex` por meta, robots y sitemap.
 - [ ] El dominio canónico es `https://vitalocio.com` en canonical, OG, sitemap y robots.
 - [ ] El tema sigue al sistema y `.light` / `.dark` funcionan sin FOUC.

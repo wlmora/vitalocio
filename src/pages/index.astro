@@ -8,7 +8,7 @@ import ManifestoBand from '../components/sections/ManifestoBand.astro';
 import { siteConfig } from '../data/site';
 ---
 
-<BaseLayout title={siteConfig.title} headerVariant="overlay">
+<BaseLayout title={siteConfig.title} headerVariant="overlay" showThemeToggle>
   <Hero />
   <ManifestoBand />
   <EcosystemBento />
@@ -17,9 +17,48 @@ import { siteConfig } from '../data/site';
 </BaseLayout>
 
 <script>
-  // Revelado al hacer scroll con IntersectionObserver nativo: el único JS de
-  // la landing (< 3 KB gzip, presupuesto de `check:budgets`). El estado
-  // oculto de `.reveal-up` vive bajo `html.js-reveal`; sin JS —o con
+  // Selector de tema claro/oscuro: alterna `.light`/`.dark` en `<html>`,
+  // persiste en `localStorage['vc-theme']` y sincroniza los atributos
+  // accesibles. El arranque sin FOUC vive en `#vc-theme-boot` (BaseLayout).
+  const themeRoot = document.documentElement;
+  const themeToggle = document.querySelector<HTMLButtonElement>('[data-theme-toggle]');
+
+  if (themeToggle) {
+    const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const currentTheme = (): 'light' | 'dark' =>
+      themeRoot.classList.contains('dark') ||
+      (!themeRoot.classList.contains('light') && darkQuery.matches)
+        ? 'dark'
+        : 'light';
+    const syncThemeToggle = (): void => {
+      const isDark = currentTheme() === 'dark';
+      themeToggle.setAttribute('aria-pressed', String(isDark));
+      themeToggle.setAttribute(
+        'aria-label',
+        isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro',
+      );
+    };
+
+    themeToggle.addEventListener('click', () => {
+      const next = currentTheme() === 'dark' ? 'light' : 'dark';
+      themeRoot.classList.remove('light', 'dark');
+      themeRoot.classList.add(next);
+      themeRoot.style.colorScheme = next;
+      try {
+        localStorage.setItem('vc-theme', next);
+      } catch {
+        /* Almacenamiento bloqueado: el cambio sigue en memoria. */
+      }
+      syncThemeToggle();
+    });
+
+    darkQuery.addEventListener('change', syncThemeToggle);
+    syncThemeToggle();
+  }
+
+  // Revelado al hacer scroll con IntersectionObserver nativo: presupuesto
+  // de JS de la landing < 3 KB gzip (`check:budgets`). El estado oculto de
+  // `.reveal-up` vive bajo `html.js-reveal`; sin JS —o con
   // prefers-reduced-motion— el contenido se ve desde el primer pintado.
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 

@@ -536,6 +536,9 @@ const containers = [
       const buttons = Array.from(document.querySelectorAll('[data-theme]'));
 
       const setTheme = (value) => {
+        // El arranque de BaseLayout pudo fijar `color-scheme` inline según
+        // `vc-theme`; el selector de QA debe poder volver a “Sistema”.
+        root.style.removeProperty('color-scheme');
         root.classList.remove('light', 'dark');
         if (value === 'light' || value === 'dark') {
           root.classList.add(value);

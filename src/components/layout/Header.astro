@@ -2,16 +2,18 @@
 import BrandLogo from '../brand/BrandLogo.astro';
 import Button from '../ui/Button.astro';
 import Container from '../ui/Container.astro';
+import ThemeToggle from '../ui/ThemeToggle.astro';
 import { siteConfig } from '../../data/site';
 
 interface Props {
   variant?: 'overlay' | 'solid';
+  showThemeToggle?: boolean;
 }
 
-const { variant = 'solid' } = Astro.props;
+const { variant = 'solid', showThemeToggle = false } = Astro.props;
 ---
 
-<header class:list={['header', `header--${variant}`]}>
+<header class:list={['header', `header--${variant}`, showThemeToggle && 'header--with-toggle']}>
   {variant === 'overlay' && <div class="header__scrim" aria-hidden="true"></div>}
 
   <Container size="wide">
@@ -30,15 +32,24 @@ const { variant = 'solid' } = Astro.props;
         }
       </nav>
 
-      {
-        siteConfig.cta && (
-          <div class="header__cta">
-            <Button href={siteConfig.cta.href} variant="primary" size="md">
-              {siteConfig.cta.label}
-            </Button>
-          </div>
-        )
-      }
+      <div class="header__actions">
+        {
+          showThemeToggle && (
+            <div class="header__toggle">
+              <ThemeToggle />
+            </div>
+          )
+        }
+        {
+          siteConfig.cta && (
+            <div class="header__cta">
+              <Button href={siteConfig.cta.href} variant="primary" size="md">
+                {siteConfig.cta.label}
+              </Button>
+            </div>
+          )
+        }
+      </div>
     </div>
   </Container>
 </header>
@@ -136,8 +147,15 @@ const { variant = 'solid' } = Astro.props;
     background-color: color-mix(in oklab, var(--color-text-primary) 6%, transparent);
   }
 
-  .header__cta {
+  .header__actions {
+    display: flex;
+    align-items: center;
     justify-self: end;
+    gap: 0.5rem;
+  }
+
+  .header__toggle {
+    display: inline-flex;
   }
 
   @media (max-width: 47.999rem) {
@@ -149,6 +167,12 @@ const { variant = 'solid' } = Astro.props;
       gap: 0.5rem 1rem;
     }
 
+    .header--with-toggle .header__bar {
+      grid-template-areas:
+        "brand cta"
+        "nav toggle";
+    }
+
     .header__brand {
       grid-area: brand;
     }
@@ -158,8 +182,20 @@ const { variant = 'solid' } = Astro.props;
       justify-content: flex-start;
     }
 
+    /* El toggle pasa a la segunda fila para no comprimir la marca ni el CTA
+       en 320 px; el orden de tabulación del DOM no cambia. */
+    .header__actions {
+      display: contents;
+    }
+
+    .header__toggle {
+      grid-area: toggle;
+      justify-self: end;
+    }
+
     .header__cta {
       grid-area: cta;
+      justify-self: end;
     }
   }
 </style>
