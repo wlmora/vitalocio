@@ -36,7 +36,7 @@ jobs:
           cache: npm
 
       - name: 3. Instalar dependencias limpias
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
       - name: 4. Gate 1 — Guardrails (Tokens, Tipos, Secretos y SSR)
         run: node scripts/check-guardrails.mjs
