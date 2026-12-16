@@ -1,0 +1,53 @@
+name: VitalOcio Factory CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-gates:
+    name: Guardrails, Types, DB RLS & Budgets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      SUPABASE_URL: https://supabase.co
+      SUPABASE_ANON_KEY: ci-placeholder-anon-key
+      APP_URL: http://localhost:4321
+      NODE_ENV: production
+
+    steps:
+      - name: 1. Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: 2. Configurar Node.js 24 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: 3. Instalar dependencias limpias
+        run: npm ci
+
+      - name: 4. Gate 1 — Guardrails (Tokens, Tipos, Secretos y SSR)
+        run: node scripts/check-guardrails.mjs
+
+      - name: 5. Gate 2 — Verificación estricta de TypeScript (Astro + Vue)
+        run: npm run check
+
+      - name: 6. Gate 3 — Suite de 133 pruebas PostgreSQL y RLS (PGlite)
+        run: npm run db:test:pglite
+
+      - name: 7. Gate 4 — Build de Producción y Presupuestos Gzip
+        run: |
+          npm run build
+          npm run check:budgets
