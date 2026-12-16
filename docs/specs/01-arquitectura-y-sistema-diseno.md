@@ -1471,10 +1471,17 @@ Objetivo: **WCAG 2.2 AA** en todas las páginas de esta fase.
 ```bash
 node -v                 # v24.x
 npm ci
+npm run check:guardrails # tokens, tipos, secretos, SSR e imports relativos existentes
 npm run check           # 0 errores
+npm run db:test:pglite  # 133/133 PASS
 npm run build           # éxito
-npm run preview         # revisión del build
+npm run check:budgets   # presupuestos gzip y greps del bundle
+npm run test:smoke      # HTTP real sobre servidor dev fresco
+npm run test:smoke:preview # HTTP real sobre el build servido con Astro preview
+npm run verify          # encadena todos los gates anteriores
 ```
+
+El smoke HTTP (`scripts/smoke-routes.mjs`) arranca su propio servidor en un puerto libre (nunca reutiliza un `astro dev` viejo), descubre todas las páginas de `src/pages/**`, verifica códigos esperados (privadas → redirección a `/acceso`, `/403` → 403, públicas → 200), ausencia de 5xx/errores de Vite o Astro en HTML y logs, y presencia de `#vc-theme-boot`/`ThemeToggle` en las páginas correspondientes. Lección aprendida (2026-12-16): un servidor Vite iniciado antes de crear un archivo importado conserva la resolución fallida en caché aunque el archivo ya exista; por eso el smoke siempre usa servidor fresco y el guardrail bloquea imports relativos rotos.
 
 ### 15.2 Matriz manual
 
@@ -1527,8 +1534,10 @@ Los resultados deben ser cero o estar justificados en un comentario de revisión
 
 ### 15.4 Criterios de aceptación
 
+- [ ] `npm run check:guardrails` termina sin violaciones (incluidos imports relativos existentes).
 - [ ] `npm run check` termina con 0 errores.
 - [ ] `npm run build` termina con éxito y genera `dist/`.
+- [ ] `npm run test:smoke` y `npm run test:smoke:preview` pasan sobre todas las rutas descubiertas.
 - [ ] La landing no hidrata componentes: su JS inicial son dos scripts inline (`#vc-theme-boot` + reveal, < 3 KB gzip) y su único chunk diferido es `img-auto-parallax` (≤ 130 KB gzip, tras `load` + idle).
 - [ ] `dist/client/index.html` tiene exactamente 2 `<script>` y ningún chunk JS externo en el HTML.
 - [ ] El UI Kit está `noindex` por meta, robots y sitemap.

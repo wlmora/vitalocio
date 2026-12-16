@@ -39,6 +39,7 @@ import DataTable from '../shared/DataTable.vue';
 import EmptyState from '../shared/EmptyState.vue';
 import FormField from '../shared/FormField.vue';
 import PaginationNav from '../shared/PaginationNav.vue';
+import StackedDateTime from '../shared/StackedDateTime.vue';
 import StatusBadge from '../shared/StatusBadge.vue';
 import ToastRegion from '../shared/ToastRegion.vue';
 import { Plus } from '../shared/svg';
@@ -128,23 +129,47 @@ function destinationOf(row: BookingDto): string {
   return row.planName ? `${target} · ${row.planName}` : target;
 }
 
+function endsLabel(row: BookingDto): string {
+  if (!row.endsAt) return '';
+  if (row.startsAt && formatBogotaDate(row.startsAt) === formatBogotaDate(row.endsAt)) {
+    return formatBogotaTime(row.endsAt);
+  }
+  return formatBogotaDateTime(row.endsAt);
+}
+
 const columns: DataTableColumn<BookingDto>[] = [
   {
     key: 'when',
-    label: 'Inicio',
+    label: 'Horario',
     value: (row) => (row.startsAt ? formatBogotaDateTime(row.startsAt) : '—'),
+    minWidth: '10rem',
+    nowrap: true,
   },
-  { key: 'beneficiary', label: 'Beneficiario', value: (row) => row.beneficiaryName },
-  { key: 'destination', label: 'Destino', value: destinationOf },
-  { key: 'type', label: 'Tipo', value: (row) => BOOKING_TYPE_LABELS[row.bookingType] },
-  { key: 'status', label: 'Estado', value: (row) => BOOKING_STATUS_LABELS[row.status] },
+  { key: 'beneficiary', label: 'Beneficiario', value: (row) => row.beneficiaryName, minWidth: '12rem' },
+  { key: 'destination', label: 'Destino', value: destinationOf, minWidth: '13rem' },
+  { key: 'type', label: 'Tipo', value: (row) => BOOKING_TYPE_LABELS[row.bookingType], minWidth: '8rem' },
+  {
+    key: 'status',
+    label: 'Estado',
+    value: (row) => BOOKING_STATUS_LABELS[row.status],
+    minWidth: '7rem',
+    nowrap: true,
+  },
   {
     key: 'attendance',
     label: 'Asistencia',
     value: (row) => ATTENDANCE_STATUS_LABELS[row.attendance],
+    minWidth: '7.5rem',
+    nowrap: true,
   },
-  { key: 'payment', label: 'Pago', value: (row) => PAYMENT_STATUS_LABELS[row.paymentStatus] },
-  { key: 'actions', label: 'Acciones', value: () => '' },
+  {
+    key: 'payment',
+    label: 'Pago',
+    value: (row) => PAYMENT_STATUS_LABELS[row.paymentStatus],
+    minWidth: '7rem',
+    nowrap: true,
+  },
+  { key: 'actions', label: 'Acciones', value: () => '', minWidth: '12rem', nowrap: true },
 ];
 
 const paginationParams = computed(() => {
@@ -759,12 +784,13 @@ function canReschedule(row: BookingDto): boolean {
           :busy="loading"
         >
           <template #cell-when="{ row }">
-            <span class="cell-strong">{{ row.startsAt ? formatBogotaDateTime(row.startsAt) : '—' }}</span>
-            <span class="cell-meta">
-              {{ row.endsAt ? formatBogotaDateTime(row.endsAt) : '' }}
-              <template v-if="row.rescheduleCount > 0">
-                · {{ row.rescheduleCount }} reprogramación(es)
-              </template>
+            <StackedDateTime v-if="row.startsAt" :value="row.startsAt" />
+            <span v-else class="cell-meta">—</span>
+            <span v-if="row.endsAt" class="cell-meta cell-end">
+              hasta {{ endsLabel(row) }}
+            </span>
+            <span v-if="row.rescheduleCount > 0" class="cell-meta cell-end">
+              {{ row.rescheduleCount }} reprogramación(es)
             </span>
           </template>
 
@@ -1222,6 +1248,10 @@ function canReschedule(row: BookingDto): boolean {
   display: block;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
+}
+
+.cell-end {
+  white-space: normal;
 }
 
 .row-link {

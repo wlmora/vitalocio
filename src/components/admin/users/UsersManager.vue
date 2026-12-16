@@ -21,7 +21,7 @@ import { useDialog } from '../../../lib/composables/useDialog';
 import { useForm } from '../../../lib/composables/useForm';
 import { useToast } from '../../../lib/composables/useToast';
 import { useUrlFilters } from '../../../lib/composables/useUrlFilters';
-import { formatBogotaDateOnly } from '../../../lib/datetime';
+import { formatBogotaDate } from '../../../lib/datetime';
 import AppDialog from '../shared/AppDialog.vue';
 import ConfirmDialog from '../shared/ConfirmDialog.vue';
 import DataTable from '../shared/DataTable.vue';
@@ -29,6 +29,7 @@ import EmptyState from '../shared/EmptyState.vue';
 import ChoiceGroup from '../shared/ChoiceGroup.vue';
 import FormField from '../shared/FormField.vue';
 import PaginationNav from '../shared/PaginationNav.vue';
+import StackedDateTime from '../shared/StackedDateTime.vue';
 import StatusBadge from '../shared/StatusBadge.vue';
 import ToastRegion from '../shared/ToastRegion.vue';
 import { Plus } from '../shared/svg';
@@ -78,15 +79,16 @@ const categoryOptions = (Object.keys(USER_CATEGORY_LABELS) as UserCategory[]).ma
 const categoryChoices = categoryOptions.map((opt) => ({ value: opt.key, label: opt.label }));
 
 const columns: DataTableColumn<UserProfileDto>[] = [
-  { key: 'name', label: 'Nombre', value: (row) => `${row.firstName} ${row.lastName}` },
+  { key: 'name', label: 'Nombre', value: (row) => `${row.firstName} ${row.lastName}`, minWidth: '12rem' },
   {
     key: 'categories',
     label: 'Categorías',
     value: (row) => row.categories.map((c) => USER_CATEGORY_LABELS[c]).join(', '),
+    minWidth: '8rem',
   },
-  { key: 'status', label: 'Estado', value: (row) => ACCOUNT_STATUS_LABELS[row.accountStatus] },
-  { key: 'created', label: 'Creado', value: (row) => formatBogotaDateOnly(row.createdAt) },
-  { key: 'actions', label: 'Acciones', value: () => '' },
+  { key: 'status', label: 'Estado', value: (row) => ACCOUNT_STATUS_LABELS[row.accountStatus], minWidth: '7rem', nowrap: true },
+  { key: 'created', label: 'Creado', value: (row) => formatBogotaDate(row.createdAt), minWidth: '9rem', nowrap: true },
+  { key: 'actions', label: 'Acciones', value: () => '', minWidth: '10rem', nowrap: true },
 ];
 
 const paginationParams = computed(() => {
@@ -397,6 +399,10 @@ async function createProfile(): Promise<void> {
             :tone="ACCOUNT_STATUS_TONES[row.accountStatus]"
             dot
           />
+        </template>
+
+        <template #cell-created="{ row }">
+          <StackedDateTime :value="row.createdAt" />
         </template>
 
         <template #cell-actions="{ row }">
@@ -762,6 +768,7 @@ async function createProfile(): Promise<void> {
   display: block;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
+  overflow-wrap: anywhere;
 }
 
 .badges {

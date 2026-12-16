@@ -51,3 +51,9 @@ jobs:
         run: |
           npm run build
           npm run check:budgets
+
+      - name: 8. Gate 5 — Smoke HTTP sobre servidor dev fresco
+        run: npm run test:smoke
+
+      - name: 9. Gate 6 — Smoke HTTP sobre build de producción
+        run: npm run test:smoke:preview

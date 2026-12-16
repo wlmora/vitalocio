@@ -21,6 +21,7 @@ import DateTimeField from '../shared/DateTimeField.vue';
 import EmptyState from '../shared/EmptyState.vue';
 import FormField from '../shared/FormField.vue';
 import NumberField from '../shared/NumberField.vue';
+import StackedDateTime from '../shared/StackedDateTime.vue';
 import TextareaField from '../shared/TextareaField.vue';
 import StatusBadge from '../shared/StatusBadge.vue';
 import { Plus } from '../shared/svg';
@@ -101,17 +102,42 @@ const statusOptions = (Object.keys(ACTIVITY_STATUS_LABELS) as ActivityStatus[]).
 }));
 
 const columns: DataTableColumn<CampaignActivityDto>[] = [
-  { key: 'startsAt', label: 'Inicio', value: (row) => formatBogotaDateTime(row.startsAt) },
-  { key: 'endsAt', label: 'Fin', value: (row) => formatBogotaDateTime(row.endsAt) },
-  { key: 'title', label: 'Actividad', value: (row) => row.title },
+  {
+    key: 'startsAt',
+    label: 'Inicio',
+    value: (row) => formatBogotaDateTime(row.startsAt),
+    minWidth: '8.5rem',
+    nowrap: true,
+  },
+  {
+    key: 'endsAt',
+    label: 'Fin',
+    value: (row) => formatBogotaDateTime(row.endsAt),
+    minWidth: '8.5rem',
+    nowrap: true,
+  },
+  { key: 'title', label: 'Actividad', value: (row) => row.title, minWidth: '11rem' },
   {
     key: 'place',
     label: 'Lugar',
     value: (row) => row.spaceName ?? row.locationText ?? 'Sin lugar',
+    minWidth: '9rem',
   },
-  { key: 'capacity', label: 'Cupo', value: (row) => (row.capacity === null ? '—' : String(row.capacity)) },
-  { key: 'status', label: 'Estado', value: (row) => ACTIVITY_STATUS_LABELS[row.status] },
-  { key: 'actions', label: 'Acciones', value: () => '' },
+  {
+    key: 'capacity',
+    label: 'Cupo',
+    value: (row) => (row.capacity === null ? '—' : String(row.capacity)),
+    minWidth: '5.5rem',
+    nowrap: true,
+  },
+  {
+    key: 'status',
+    label: 'Estado',
+    value: (row) => ACTIVITY_STATUS_LABELS[row.status],
+    minWidth: '7rem',
+    nowrap: true,
+  },
+  { key: 'actions', label: 'Acciones', value: () => '', minWidth: '12rem', nowrap: true },
 ];
 
 function rowKey(row: CampaignActivityDto): string {
@@ -469,15 +495,11 @@ async function requestCancel(row: CampaignActivityDto): Promise<void> {
         :busy="loading"
       >
         <template #cell-startsAt="{ row }">
-          <time :datetime="row.startsAt" class="cell-time">
-            {{ formatBogotaDateTime(row.startsAt) }}
-          </time>
+          <StackedDateTime :value="row.startsAt" />
         </template>
 
         <template #cell-endsAt="{ row }">
-          <time :datetime="row.endsAt" class="cell-time">
-            {{ formatBogotaDateTime(row.endsAt) }}
-          </time>
+          <StackedDateTime :value="row.endsAt" />
         </template>
 
         <template #cell-title="{ row }">
@@ -820,10 +842,6 @@ async function requestCancel(row: CampaignActivityDto): Promise<void> {
 }
 
 /* --------------------------------- Filas -------------------------------- */
-
-.cell-time {
-  font-variant-numeric: tabular-nums;
-}
 
 .row-title {
   display: block;

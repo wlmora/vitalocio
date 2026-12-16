@@ -57,7 +57,11 @@ function cellText(column: DataTableColumn<T>, row: T): string {
             v-for="column in props.columns"
             :key="column.key"
             scope="col"
-            :class="column.align === 'end' ? 'dt__th--end' : undefined"
+            :class="[
+              column.align === 'end' ? 'dt__th--end' : undefined,
+              column.nowrap ? 'dt__nowrap' : undefined,
+            ]"
+            :style="column.minWidth ? { minWidth: column.minWidth } : undefined"
           >
             {{ column.label }}
           </th>
@@ -69,7 +73,11 @@ function cellText(column: DataTableColumn<T>, row: T): string {
             v-for="column in props.columns"
             :key="column.key"
             :data-label="column.label"
-            :class="column.align === 'end' ? 'dt__td--end' : undefined"
+            :class="[
+              column.align === 'end' ? 'dt__td--end' : undefined,
+              column.nowrap ? 'dt__nowrap' : undefined,
+            ]"
+            :style="column.minWidth ? { minWidth: column.minWidth } : undefined"
           >
             <slot :name="`cell-${column.key}`" :row="row">
               {{ cellText(column, row) }}
@@ -137,8 +145,14 @@ function cellText(column: DataTableColumn<T>, row: T): string {
   padding: 0.625rem 1rem;
   border-top: 1px solid var(--color-border-subtle);
   color: var(--color-text-primary);
+  line-height: 1.4;
   vertical-align: middle;
+  overflow-wrap: break-word;
   transition: background-color 160ms var(--ease-organic);
+}
+
+.dt__nowrap {
+  white-space: nowrap;
 }
 
 .dt__body tr:first-child td {
@@ -210,6 +224,8 @@ function cellText(column: DataTableColumn<T>, row: T): string {
     align-items: baseline;
     padding: 0.375rem 0;
     border-top: 0;
+    min-width: 0 !important;
+    white-space: normal;
     text-align: start;
   }
 

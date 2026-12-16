@@ -118,12 +118,30 @@ const scopeOptions = (Object.keys(PLAN_SCOPE_LABELS) as PlanScope[]).map((key) =
 }));
 
 const columns: DataTableColumn<PlanAssignmentDto>[] = [
-  { key: 'holder', label: 'Titular', value: (row) => row.holderName },
-  { key: 'balance', label: 'Saldo', value: (row) => `${row.sessionsRemaining} de ${row.sessionsIncluded}` },
-  { key: 'window', label: 'Vigencia', value: (row) => row.expiresOn },
-  { key: 'status', label: 'Estado', value: (row) => PLAN_EFFECTIVE_STATUS_LABELS[row.effectiveStatus] },
-  { key: 'members', label: 'Beneficiarios', value: (row) => `${row.membersCount} de ${row.maxMembers}` },
-  { key: 'actions', label: 'Acciones', value: () => '' },
+  { key: 'holder', label: 'Titular', value: (row) => row.holderName, minWidth: '13rem' },
+  {
+    key: 'balance',
+    label: 'Saldo',
+    value: (row) => `${row.sessionsRemaining} de ${row.sessionsIncluded}`,
+    minWidth: '10rem',
+    nowrap: true,
+  },
+  { key: 'window', label: 'Vigencia', value: (row) => row.expiresOn, minWidth: '11rem', nowrap: true },
+  {
+    key: 'status',
+    label: 'Estado',
+    value: (row) => PLAN_EFFECTIVE_STATUS_LABELS[row.effectiveStatus],
+    minWidth: '8rem',
+    nowrap: true,
+  },
+  {
+    key: 'members',
+    label: 'Beneficiarios',
+    value: (row) => `${row.membersCount} de ${row.maxMembers}`,
+    minWidth: '8.5rem',
+    nowrap: true,
+  },
+  { key: 'actions', label: 'Acciones', value: () => '', minWidth: '12rem', nowrap: true },
 ];
 
 const paginationParams = computed(() => {
@@ -1118,36 +1136,50 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
           </template>
 
           <template #cell-balance="{ row }">
-            <span class="row-price">{{ row.sessionsRemaining }}/{{ row.sessionsIncluded }}</span>
-            <span class="row-note">restantes · {{ row.sessionsUsed }} usadas</span>
-            <StatusBadge v-if="isLowBalance(row)" label="Saldo bajo" tone="warning" dot />
+            <span class="row-stack">
+              <span class="row-price">{{ row.sessionsRemaining }}/{{ row.sessionsIncluded }}</span>
+              <span class="row-note">restantes · {{ row.sessionsUsed }} usadas</span>
+              <StatusBadge v-if="isLowBalance(row)" label="Saldo bajo" tone="warning" dot />
+            </span>
           </template>
 
           <template #cell-window="{ row }">
-            <span class="row-price">
-              {{ formatBogotaDateOnly(row.startsOn) }} → {{ formatBogotaDateOnly(row.expiresOn) }}
+            <span class="row-stack">
+              <span class="date-range">
+                <time class="date-range__start" :datetime="row.startsOn">
+                  {{ formatBogotaDateOnly(row.startsOn) }}
+                </time>
+                <span class="date-range__end">
+                  <span class="date-range__sep" aria-hidden="true">→</span>
+                  <time :datetime="row.expiresOn">{{ formatBogotaDateOnly(row.expiresOn) }}</time>
+                </span>
+              </span>
+              <StatusBadge
+                v-if="expiryWarning(row)"
+                :label="expiryWarning(row) ?? ''"
+                tone="warning"
+                dot
+              />
             </span>
-            <StatusBadge
-              v-if="expiryWarning(row)"
-              :label="expiryWarning(row) ?? ''"
-              tone="warning"
-              dot
-            />
           </template>
 
           <template #cell-status="{ row }">
-            <StatusBadge
-              :label="PLAN_EFFECTIVE_STATUS_LABELS[row.effectiveStatus]"
-              :tone="PLAN_EFFECTIVE_STATUS_TONES[row.effectiveStatus]"
-              dot
-            />
-            <span class="row-note">{{ PLAN_STATUS_LABELS[row.status] }}</span>
+            <span class="row-stack">
+              <StatusBadge
+                :label="PLAN_EFFECTIVE_STATUS_LABELS[row.effectiveStatus]"
+                :tone="PLAN_EFFECTIVE_STATUS_TONES[row.effectiveStatus]"
+                dot
+              />
+              <span class="row-note">{{ PLAN_STATUS_LABELS[row.status] }}</span>
+            </span>
           </template>
 
           <template #cell-members="{ row }">
-            <span class="row-price">{{ row.membersCount }}/{{ row.maxMembers }}</span>
-            <span class="row-note">
-              {{ row.scope === 'individual' ? 'Una persona' : 'beneficiarios' }}
+            <span class="row-stack">
+              <span class="row-price">{{ row.membersCount }}/{{ row.maxMembers }}</span>
+              <span class="row-note">
+                {{ row.scope === 'individual' ? 'Una persona' : 'beneficiarios' }}
+              </span>
             </span>
           </template>
 
@@ -1895,11 +1927,50 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
   display: block;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.row-stack .row-note {
+  white-space: nowrap;
 }
 
 .row-price {
+  display: block;
   color: var(--color-text-primary);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.row-stack {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+}
+
+.date-range {
+  display: grid;
+  gap: 0.0625rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.date-range__start,
+.date-range__end {
+  white-space: nowrap;
+}
+
+.date-range__start {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.date-range__end {
+  color: var(--color-text-secondary);
+}
+
+.date-range__sep {
+  color: var(--color-text-muted);
 }
 
 .row-actions {
@@ -1913,6 +1984,7 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
   min-height: 2.25rem;
   padding: 0 0.75rem;
   font-size: var(--text-xs);
+  white-space: nowrap;
 }
 
 /* ------------------------------ Diálogos -------------------------------- */

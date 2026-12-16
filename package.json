@@ -21,6 +21,9 @@
     "db:test": "supabase test db",
     "db:test:pglite": "node scripts/pglite/test.mjs",
     "check:budgets": "node scripts/check-budgets.mjs",
+    "test:smoke": "node scripts/smoke-routes.mjs dev",
+    "test:smoke:preview": "node scripts/smoke-routes.mjs preview",
+    "verify": "npm run check:guardrails && npm run check && npm run db:test:pglite && npm run build && npm run check:budgets && npm run test:smoke && npm run test:smoke:preview",
     "astro": "astro"
   },
   "dependencies": {

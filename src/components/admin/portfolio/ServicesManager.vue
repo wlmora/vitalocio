@@ -81,11 +81,17 @@ const kindOptions = (Object.keys(SERVICE_KIND_LABELS) as ServiceKind[]).map((key
 }));
 
 const columns: DataTableColumn<ServiceDto>[] = [
-  { key: 'title', label: 'Nombre', value: (row) => row.title },
-  { key: 'kind', label: 'Tipo', value: (row) => SERVICE_KIND_LABELS[row.kind] },
-  { key: 'status', label: 'Estado', value: (row) => SERVICE_STATUS_LABELS[row.status] },
-  { key: 'price', label: 'Valor', value: (row) => formatCop(row.priceCop) },
-  { key: 'actions', label: 'Acciones', value: () => '' },
+  { key: 'title', label: 'Nombre', value: (row) => row.title, minWidth: '12rem' },
+  { key: 'kind', label: 'Tipo', value: (row) => SERVICE_KIND_LABELS[row.kind], minWidth: '7rem', nowrap: true },
+  {
+    key: 'status',
+    label: 'Estado',
+    value: (row) => SERVICE_STATUS_LABELS[row.status],
+    minWidth: '8rem',
+    nowrap: true,
+  },
+  { key: 'price', label: 'Valor', value: (row) => formatCop(row.priceCop), minWidth: '8rem', nowrap: true },
+  { key: 'actions', label: 'Acciones', value: () => '', minWidth: '12rem', nowrap: true },
 ];
 
 const paginationParams = computed(() => {

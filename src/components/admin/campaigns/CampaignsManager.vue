@@ -80,12 +80,31 @@ const statusOptions = (Object.keys(CAMPAIGN_STATUS_LABELS) as CampaignStatus[]).
 }));
 
 const columns: DataTableColumn<CampaignDto>[] = [
-  { key: 'name', label: 'Campaña', value: (row) => row.name },
-  { key: 'client', label: 'Empresa', value: (row) => row.corporateName },
-  { key: 'range', label: 'Rango', value: (row) => `${row.startsOn} → ${row.endsOn}` },
-  { key: 'budget', label: 'Presupuesto', value: (row) => formatCop(row.budgetCop), align: 'end' },
-  { key: 'status', label: 'Estado', value: (row) => CAMPAIGN_STATUS_LABELS[row.status] },
-  { key: 'actions', label: 'Acciones', value: () => '' },
+  { key: 'name', label: 'Campaña', value: (row) => row.name, minWidth: '13rem' },
+  { key: 'client', label: 'Empresa', value: (row) => row.corporateName, minWidth: '12rem' },
+  {
+    key: 'range',
+    label: 'Rango',
+    value: (row) => `${row.startsOn} → ${row.endsOn}`,
+    minWidth: '10.5rem',
+    nowrap: true,
+  },
+  {
+    key: 'budget',
+    label: 'Presupuesto',
+    value: (row) => formatCop(row.budgetCop),
+    align: 'end',
+    minWidth: '8rem',
+    nowrap: true,
+  },
+  {
+    key: 'status',
+    label: 'Estado',
+    value: (row) => CAMPAIGN_STATUS_LABELS[row.status],
+    minWidth: '7rem',
+    nowrap: true,
+  },
+  { key: 'actions', label: 'Acciones', value: () => '', minWidth: '12rem', nowrap: true },
 ];
 
 /** Filtros que viajan al fallback GET sin JS (claves del catálogo). */
@@ -880,8 +899,10 @@ async function save(): Promise<void> {
 }
 
 .row-price {
+  display: block;
   color: var(--color-text-primary);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .row-actions {

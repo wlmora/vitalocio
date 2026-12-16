@@ -2430,7 +2430,8 @@ Reglas de uso:
 |---|---|
 | `AppDialog.vue` | `<dialog>` nativo, `showModal()`, cierre con botón visible, `Esc` y `form method="dialog"`; panel en columna con body scrollable y footer fijo; el botón primario se asocia al `<form>` del body con `type="submit" form="id"`. |
 | `ConfirmDialog.vue` | Confirmación destructiva con verbo explícito; nunca `window.confirm`. |
-| `DataTable.vue` | `<table>` semántica, `<caption>`, `scope`, cabeceras sticky, contenedor enfocable; hover y `:focus-within` con transición de 160 ms y respeto a `prefers-reduced-motion`. |
+| `DataTable.vue` | `<table>` semántica, `<caption>`, `scope`, cabeceras sticky, contenedor enfocable; hover y `:focus-within` con transición de 160 ms y respeto a `prefers-reduced-motion`; metadatos `minWidth` y `nowrap` por columna para evitar compresión de fechas/cifras en escritorio, neutralizados en el modo tarjeta móvil. |
+| `StackedDateTime.vue` | Fecha y hora de Bogotá en dos líneas (`formatBogotaDate` + `formatBogotaTime`) para columnas de tablas, sin partir palabras ni duplicar la fecha. |
 | `StatusBadge.vue` | Estado con texto + tono; sin depender del color. |
 | `FormField.vue` | `<label>`, ayuda persistente, `aria-invalid`, `aria-describedby`, error por campo con icono y contador opcional (`counter`). |
 | `NumberField.vue` | Entero accesible con `type="text"`, `inputmode="numeric"`, filtrado a dígitos, sufijo opcional y sin spinner nativo; emite string compatible con `useForm()`. |
@@ -3769,8 +3770,10 @@ En Vercel solo cambia el adaptador en `astro.config.ts`; el resto del build es i
 
 ### 19.6 Definition of Done final
 
+- [x] `npm run check:guardrails` sin violaciones (hex, `any`, secretos, SSR e imports relativos existentes).
 - [x] `npm run check` sin errores ni warnings.
 - [x] `npm run build` completo.
+- [x] `npm run test:smoke` y `npm run test:smoke:preview` en verde sobre todas las rutas descubiertas (incluidas redirecciones privadas y `/403`).
 - [x] `npm run db:test:pglite` con 78/78 aserciones.
 - [x] `dist/client/index.html` con exactamente 2 `<script>` (`#vc-theme-boot` + reveal inline con `IntersectionObserver`).
 - [x] `/admin/*` ≤ 180 KB gzip de JS; `/acceso` ≤ 120 KB gzip.
@@ -3823,7 +3826,14 @@ npm run dev
 # http://localhost:4321        → landing estática
 # http://localhost:4321/acceso  → login
 # http://localhost:4321/admin    → panel (requiere admin)
+
+# 6. Verificación completa antes de commit/PR
+npm run verify
 ```
+
+> Si creas o renombras un archivo importado mientras `npm run dev` está activo,
+> reinicia el servidor (o confía en `npm run test:smoke`, que arranca uno
+> fresco): Vite puede conservar en caché el error de resolución anterior.
 
 ## Anexo B — Checklist de revisión de código
 

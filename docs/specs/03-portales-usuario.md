@@ -4163,9 +4163,12 @@ npm run db:test:pglite
 npm run check
 npm run build
 npm run check:budgets   # presupuestos gzip + greps del bundle (§17.1, §17.4)
+npm run test:smoke      # HTTP real sobre servidor dev fresco
+npm run test:smoke:preview # HTTP real sobre el build de producción
+npm run verify          # encadena todos los gates
 ```
 
-**Criterio de cierre:** los cuatro comandos en verde y el reporte de PGlite con 133 PASS.
+**Criterio de cierre:** los comandos en verde, el reporte de PGlite con 133 PASS y el smoke cubriendo todas las rutas de `src/pages/**`.
 
 ---
 
@@ -4266,9 +4269,11 @@ Estos greps del bundle y de presupuestos están automatizados en
 ### 18.1 Build y calidad
 
 - `npm ci` sin errores.
+- `npm run check:guardrails` sin violaciones (incluidos imports relativos existentes).
 - `npm run check` sin errores.
 - `npm run build` sin errores.
 - `npm run db:test:pglite` con **133 PASS, 0 FAIL**.
+- `npm run test:smoke` y `npm run test:smoke:preview` sin fallos en todas las rutas.
 - `src/lib/database.types.ts` regenerado y compilando.
 
 ### 18.2 Landing y rendimiento

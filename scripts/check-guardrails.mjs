@@ -1,7 +1,9 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, extname } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, extname, join, resolve } from 'node:path';
 
 const violations = [];
+const SOURCE_EXTENSIONS = ['.astro', '.vue', '.ts', '.css', '.mjs'];
+const RESOLVE_EXTENSIONS = ['.ts', '.tsx', '.vue', '.astro', '.js', '.mjs', '.css', '.json', '.svg', '.png', '.webp', '.avif', '.jpg', '.jpeg'];
 
 const SECRET_PATTERNS = [
   /SUPABASE_SERVICE_ROLE_KEY/,
@@ -28,10 +30,45 @@ function walk(dir) {
   }
 }
 
+/** Specs de import relativo encontradas en el archivo (ESM y CSS `@import`). */
+function relativeImportSpecs(content) {
+  const specs = [];
+  const patterns = [
+    /\b(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/gs,
+    /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
+    /@import\s+(?:url\(\s*)?['"]([^'"]+)['"]/g,
+  ];
+  for (const pattern of patterns) {
+    for (const match of content.matchAll(pattern)) {
+      const spec = match[1];
+      if (spec.startsWith('./') || spec.startsWith('../')) specs.push(spec);
+    }
+  }
+  return specs;
+}
+
+/** True si el import relativo resuelve a un archivo real (con extensión o índice). */
+function resolvesRelativeImport(fromFile, spec) {
+  const base = resolve(dirname(fromFile), spec.split(/[?#]/)[0]);
+  const candidates = [
+    base,
+    ...RESOLVE_EXTENSIONS.map((ext) => `${base}${ext}`),
+    ...RESOLVE_EXTENSIONS.map((ext) => join(base, `index${ext}`)),
+  ];
+  return candidates.some((candidate) => existsSync(candidate) && statSync(candidate).isFile());
+}
+
 function checkSrcFile(file) {
   const ext = extname(file);
-  if (!['.astro', '.vue', '.ts', '.css', '.mjs'].includes(ext)) return;
+  if (!SOURCE_EXTENSIONS.includes(ext)) return;
   const content = readFileSync(file, 'utf8');
+
+  // Guardrail 5: todo import relativo debe apuntar a un archivo existente.
+  for (const spec of relativeImportSpecs(content)) {
+    if (!resolvesRelativeImport(file, spec)) {
+      violations.push(`[BROKEN-IMPORT] ${file}: import relativo no resuelve "${spec}"`);
+    }
+  }
 
   // Guardrail 1: Prohibido colores hexadecimales fuera de global.css, svg.ts y site.ts
   if (file !== 'src/styles/global.css' && file !== 'src/components/admin/shared/svg.ts' && file !== 'src/data/site.ts') {

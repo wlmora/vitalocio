@@ -87,11 +87,17 @@ const statusOptions = (Object.keys(SPACE_STATUS_LABELS) as SpaceStatus[]).map((k
 }));
 
 const columns: DataTableColumn<SpaceDto>[] = [
-  { key: 'name', label: 'Nombre', value: (row) => row.name },
-  { key: 'kind', label: 'Tipo', value: (row) => SPACE_KIND_LABELS[row.kind] },
-  { key: 'status', label: 'Estado', value: (row) => SPACE_STATUS_LABELS[row.status] },
-  { key: 'rates', label: 'Tarifas', value: (row) => formatCop(row.pricePerHourCop) },
-  { key: 'actions', label: 'Acciones', value: () => '' },
+  { key: 'name', label: 'Nombre', value: (row) => row.name, minWidth: '12rem' },
+  { key: 'kind', label: 'Tipo', value: (row) => SPACE_KIND_LABELS[row.kind], minWidth: '7rem', nowrap: true },
+  {
+    key: 'status',
+    label: 'Estado',
+    value: (row) => SPACE_STATUS_LABELS[row.status],
+    minWidth: '8rem',
+    nowrap: true,
+  },
+  { key: 'rates', label: 'Tarifas', value: (row) => formatCop(row.pricePerHourCop), minWidth: '8rem' },
+  { key: 'actions', label: 'Acciones', value: () => '', minWidth: '12rem', nowrap: true },
 ];
 
 const paginationParams = computed(() => {
@@ -636,14 +642,16 @@ async function checkAvailability(): Promise<void> {
             @update:model-value="onAvailToChange"
           />
 
-          <button
-            type="submit"
-            class="btn btn--primary"
-            :aria-busy="availLoading || undefined"
-            :disabled="availLoading"
-          >
-            Consultar
-          </button>
+          <div class="avail-form__actions">
+            <button
+              type="submit"
+              class="btn btn--primary"
+              :aria-busy="availLoading || undefined"
+              :disabled="availLoading"
+            >
+              Consultar
+            </button>
+          </div>
         </form>
       </header>
 
@@ -1023,11 +1031,9 @@ async function checkAvailability(): Promise<void> {
 }
 
 .avail-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 0.75rem 1.5rem;
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
 }
 
 .avail-head__text {
@@ -1052,14 +1058,18 @@ async function checkAvailability(): Promise<void> {
 }
 
 .avail-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.75rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  align-items: start;
+  gap: 0.875rem 1rem;
+  min-width: 0;
 }
 
-.avail-form :deep(.form-field) {
-  min-width: 13rem;
+.avail-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  grid-column: 1 / -1;
 }
 
 .avail-error {

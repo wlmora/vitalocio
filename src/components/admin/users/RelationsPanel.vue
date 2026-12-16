@@ -69,19 +69,32 @@ function rowKey(row: RelationDto): string {
 }
 
 const guardianColumns: DataTableColumn<RelationDto>[] = [
-  { key: 'member', label: 'Beneficiario', value: (row) => row.memberName },
+  { key: 'member', label: 'Beneficiario', value: (row) => row.memberName, minWidth: '12rem' },
   {
     key: 'relationship',
     label: 'Relación',
     value: (row) => GUARDIAN_RELATIONSHIP_LABELS[row.relationship],
+    minWidth: '9rem',
   },
-  { key: 'canBook', label: 'Puede agendar', value: (row) => (row.canBook ? 'Sí' : 'No') },
-  { key: 'isPayer', label: 'Pagador', value: (row) => (row.isPayer ? 'Sí' : 'No') },
-  { key: 'actions', label: 'Acciones', value: () => '' },
+  {
+    key: 'canBook',
+    label: 'Puede agendar',
+    value: (row) => (row.canBook ? 'Sí' : 'No'),
+    minWidth: '6rem',
+    nowrap: true,
+  },
+  {
+    key: 'isPayer',
+    label: 'Pagador',
+    value: (row) => (row.isPayer ? 'Sí' : 'No'),
+    minWidth: '6rem',
+    nowrap: true,
+  },
+  { key: 'actions', label: 'Acciones', value: () => '', minWidth: '12rem', nowrap: true },
 ];
 
 const memberColumns: DataTableColumn<RelationDto>[] = [
-  { key: 'guardian', label: 'Acudiente', value: (row) => row.guardianName },
+  { key: 'guardian', label: 'Acudiente', value: (row) => row.guardianName, minWidth: '12rem' },
   ...guardianColumns.slice(1),
 ];
 

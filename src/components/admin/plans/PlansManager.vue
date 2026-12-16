@@ -76,13 +76,38 @@ const activeOptions = [
 ];
 
 const columns: DataTableColumn<PlanDto>[] = [
-  { key: 'name', label: 'Nombre', value: (row) => row.name },
-  { key: 'scope', label: 'Alcance', value: (row) => PLAN_SCOPE_LABELS[row.scope] },
-  { key: 'sessions', label: 'Sesiones', value: (row) => String(row.sessionsIncluded) },
-  { key: 'validity', label: 'Vigencia', value: (row) => `${row.validityDays} días` },
-  { key: 'price', label: 'Precio', value: (row) => formatCop(row.priceCop), align: 'end' },
-  { key: 'status', label: 'Estado', value: (row) => (row.isActive ? 'Activo' : 'Inactivo') },
-  { key: 'actions', label: 'Acciones', value: () => '' },
+  { key: 'name', label: 'Nombre', value: (row) => row.name, minWidth: '13rem' },
+  { key: 'scope', label: 'Alcance', value: (row) => PLAN_SCOPE_LABELS[row.scope], minWidth: '7rem', nowrap: true },
+  {
+    key: 'sessions',
+    label: 'Sesiones',
+    value: (row) => String(row.sessionsIncluded),
+    minWidth: '6rem',
+    nowrap: true,
+  },
+  {
+    key: 'validity',
+    label: 'Vigencia',
+    value: (row) => `${row.validityDays} días`,
+    minWidth: '7rem',
+    nowrap: true,
+  },
+  {
+    key: 'price',
+    label: 'Precio',
+    value: (row) => formatCop(row.priceCop),
+    align: 'end',
+    minWidth: '8rem',
+    nowrap: true,
+  },
+  {
+    key: 'status',
+    label: 'Estado',
+    value: (row) => (row.isActive ? 'Activo' : 'Inactivo'),
+    minWidth: '6.5rem',
+    nowrap: true,
+  },
+  { key: 'actions', label: 'Acciones', value: () => '', minWidth: '12rem', nowrap: true },
 ];
 
 /** Filtros que viajan al fallback GET sin JS (claves del catálogo). */

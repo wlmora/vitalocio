@@ -19,11 +19,12 @@ import { useDialog } from '../../../lib/composables/useDialog';
 import { useForm } from '../../../lib/composables/useForm';
 import { useToast } from '../../../lib/composables/useToast';
 import { useUrlFilters } from '../../../lib/composables/useUrlFilters';
-import { formatBogotaDateOnly, formatBogotaDateTime } from '../../../lib/datetime';
+import { formatBogotaDate, formatBogotaDateOnly, formatBogotaDateTime } from '../../../lib/datetime';
 import AppDialog from '../shared/AppDialog.vue';
 import DataTable from '../shared/DataTable.vue';
 import EmptyState from '../shared/EmptyState.vue';
 import FormField from '../shared/FormField.vue';
+import StackedDateTime from '../shared/StackedDateTime.vue';
 import TextareaField from '../shared/TextareaField.vue';
 import PaginationNav from '../shared/PaginationNav.vue';
 import StatusBadge from '../shared/StatusBadge.vue';
@@ -79,18 +80,19 @@ const categoryOptions = (Object.keys(USER_CATEGORY_LABELS) as UserCategory[]).ma
 }));
 
 const columns: DataTableColumn<AdminIntentDto>[] = [
-  { key: 'created', label: 'Fecha', value: (row) => formatBogotaDateOnly(row.createdAt) },
-  { key: 'person', label: 'Persona', value: (row) => row.profileName },
+  { key: 'created', label: 'Fecha', value: (row) => formatBogotaDate(row.createdAt), minWidth: '9rem', nowrap: true },
+  { key: 'person', label: 'Persona', value: (row) => row.profileName, minWidth: '12rem' },
   {
     key: 'category',
     label: 'Categoría',
     value: (row) => (row.category ? USER_CATEGORY_LABELS[row.category] : 'Sin categoría'),
+    minWidth: '7.5rem',
   },
-  { key: 'service', label: 'Servicio', value: (row) => row.serviceTitle ?? 'Sin servicio' },
-  { key: 'notes', label: 'Notas', value: (row) => row.notes ?? '—' },
-  { key: 'status', label: 'Estado', value: (row) => INTENT_STATUS_LABELS[row.status] },
-  { key: 'plan', label: 'Plan asignado', value: (row) => row.assignedPlanName ?? '—' },
-  { key: 'actions', label: 'Acciones', value: () => '' },
+  { key: 'service', label: 'Servicio', value: (row) => row.serviceTitle ?? 'Sin servicio', minWidth: '8rem' },
+  { key: 'notes', label: 'Notas', value: (row) => row.notes ?? '—', minWidth: '9rem' },
+  { key: 'status', label: 'Estado', value: (row) => INTENT_STATUS_LABELS[row.status], minWidth: '7rem', nowrap: true },
+  { key: 'plan', label: 'Plan asignado', value: (row) => row.assignedPlanName ?? '—', minWidth: '8rem' },
+  { key: 'actions', label: 'Acciones', value: () => '', minWidth: '6.5rem', nowrap: true },
 ];
 
 const paginationParams = computed(() => {
@@ -340,10 +342,7 @@ async function saveReview(): Promise<void> {
         :busy="loading"
       >
         <template #cell-created="{ row }">
-          <time class="row-date" :datetime="row.createdAt">
-            {{ formatBogotaDateOnly(row.createdAt) }}
-          </time>
-          <span class="row-date__time">{{ formatBogotaDateTime(row.createdAt) }}</span>
+          <StackedDateTime :value="row.createdAt" />
         </template>
 
         <template #cell-person="{ row }">
@@ -643,18 +642,6 @@ async function saveReview(): Promise<void> {
 
 /* --------------------------------- Filas -------------------------------- */
 
-.row-date {
-  display: block;
-  color: var(--color-text-primary);
-  font-weight: 600;
-}
-
-.row-date__time {
-  display: block;
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-}
-
 .row-name {
   display: block;
   color: var(--color-text-primary);
@@ -665,6 +652,7 @@ async function saveReview(): Promise<void> {
   display: block;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
+  overflow-wrap: anywhere;
 }
 
 .row-muted {

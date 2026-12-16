@@ -20,6 +20,7 @@ import DateTimeField from '../shared/DateTimeField.vue';
 import EmptyState from '../shared/EmptyState.vue';
 import FormField from '../shared/FormField.vue';
 import NumberField from '../shared/NumberField.vue';
+import StackedDateTime from '../shared/StackedDateTime.vue';
 import TextareaField from '../shared/TextareaField.vue';
 import StatusBadge from '../shared/StatusBadge.vue';
 import { Plus } from '../shared/svg';
@@ -64,12 +65,30 @@ const selectedName = computed(
 const hasServices = computed(() => options.value.length > 0);
 
 const columns: DataTableColumn<ServiceSessionDto>[] = [
-  { key: 'startsAt', label: 'Inicio', value: (row) => formatBogotaDateTime(row.startsAt) },
-  { key: 'endsAt', label: 'Fin', value: (row) => formatBogotaDateTime(row.endsAt) },
-  { key: 'space', label: 'Espacio', value: (row) => row.spaceName ?? 'Sin espacio' },
-  { key: 'capacity', label: 'Aforo', value: (row) => (row.capacityOverride ?? '—') },
-  { key: 'status', label: 'Estado', value: (row) => SESSION_STATUS_LABELS[row.status] },
-  { key: 'actions', label: 'Acciones', value: () => '' },
+  {
+    key: 'startsAt',
+    label: 'Inicio',
+    value: (row) => formatBogotaDateTime(row.startsAt),
+    minWidth: '8.5rem',
+    nowrap: true,
+  },
+  {
+    key: 'endsAt',
+    label: 'Fin',
+    value: (row) => formatBogotaDateTime(row.endsAt),
+    minWidth: '8.5rem',
+    nowrap: true,
+  },
+  { key: 'space', label: 'Espacio', value: (row) => row.spaceName ?? 'Sin espacio', minWidth: '10rem' },
+  { key: 'capacity', label: 'Aforo', value: (row) => row.capacityOverride ?? '—', minWidth: '5.5rem', nowrap: true },
+  {
+    key: 'status',
+    label: 'Estado',
+    value: (row) => SESSION_STATUS_LABELS[row.status],
+    minWidth: '7rem',
+    nowrap: true,
+  },
+  { key: 'actions', label: 'Acciones', value: () => '', minWidth: '12rem', nowrap: true },
 ];
 
 function rowKey(row: ServiceSessionDto): string {
@@ -371,15 +390,11 @@ async function requestCancel(row: ServiceSessionDto): Promise<void> {
         :busy="loading"
       >
         <template #cell-startsAt="{ row }">
-          <time :datetime="row.startsAt" class="cell-time">
-            {{ formatBogotaDateTime(row.startsAt) }}
-          </time>
+          <StackedDateTime :value="row.startsAt" />
         </template>
 
         <template #cell-endsAt="{ row }">
-          <time :datetime="row.endsAt" class="cell-time">
-            {{ formatBogotaDateTime(row.endsAt) }}
-          </time>
+          <StackedDateTime :value="row.endsAt" />
         </template>
 
         <template #cell-status="{ row }">
@@ -601,11 +616,6 @@ async function requestCancel(row: ServiceSessionDto): Promise<void> {
 }
 
 /* --------------------------------- Filas -------------------------------- */
-
-.cell-time {
-  color: var(--color-text-primary);
-  white-space: nowrap;
-}
 
 .row-actions {
   display: flex;

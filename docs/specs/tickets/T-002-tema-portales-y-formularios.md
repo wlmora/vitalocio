@@ -1,6 +1,6 @@
 # T-002 — Tema claro/oscuro en portales y sistema de formularios VitalOcio
 
-> **Estado:** aprobado e implementado — verificado el 2026-12-16 (`check:guardrails`, `check`, `build`, `check:budgets` en 16 rutas y `db:test:pglite` 133/133 PASS).
+> **Estado:** aprobado e implementado — verificado el 2026-12-16 (`check:guardrails`, `check`, `build`, `check:budgets` en 16 rutas, `db:test:pglite` 133/133 PASS, `test:smoke` y `test:smoke:preview` en 18/18 rutas).
 > **Prioridad:** media-alta (consistencia visual, accesibilidad y eficiencia de captura).
 > **Ámbito:** layouts y todas las vistas de `/admin/**` y `/mi-espacio/**`; formularios de captura de ambos portales, de `/acceso` y `/403`; estilos y componentes compartidos de formulario; tema oscuro/claro en `/acceso` y `/403`.
 > **Depende de:** `AGENTS.md` §2–§4, T-001 (tema en landing), specs 01 §7/§11/§13/§15, 02 §11, 03 §12/§17.
@@ -129,6 +129,8 @@ La captura de “Nuevo espacio” evidencia problemas sistémicos repetidos en c
 - `npm run build` → éxito.
 - `npm run check:budgets` → todas las rutas OK; `/` mantiene `2 <script>`, JS+CSS ≤ 18 KB, script ≤ 3 KB, diferido ≤ 130 KB; las 14 rutas privadas no superan sus límites (120/150/180 KB).
 - Sin cambios en `src/pages/api/**`, `src/lib/**` (salvo que se requiera un tipo compartido de formulario, no previsto), `supabase/migrations/**`, `package.json` dependencias ni `astro.config.ts` (salvo que el guard de landing exija ajustar la ubicación del script de arranque; en ese caso se documenta y se valida con prueba negativa).
+- `npm run test:smoke` y `npm run test:smoke:preview` → 18/18 rutas OK (públicas 200, `/403` 403, privadas redirigiendo a `/acceso`, sin errores de Vite/Astro).
+- `scripts/check-guardrails.mjs` valida además que todo import relativo resuelva a un archivo existente (probado con un import roto temporal).
 - Documentación actualizada (specs 01/02/03, feature-map, nota en T-001) y `docs/specs/tickets/T-002-*.md` marcada como implementada/verificada tras la aprobación y cierre.
 
 ---
@@ -167,3 +169,24 @@ La captura de “Nuevo espacio” evidencia problemas sistémicos repetidos en c
 ### Modern Web Guidance
 
 Guía `forms` consultada (versión más reciente disponible `2026_12_03-43a3eefc`): `<form>` con `submit` real, `<fieldset class="form-section">` con `<legend>` para grupos reales, `type="button"` en acciones secundarias, controles nativos (`<select>` para listas largas, sin selects personalizados), `inputmode`/`autocomplete` correctos, foco visible y errores anunciados con texto; guía `dialog`: `<dialog>` nativo sin `role="dialog"` ni focus trap manual.
+
+---
+
+## 8. Enmienda de verificación y pulido visual (2026-12-16)
+
+### 8.1 Verificación real sobre servidor fresco
+
+- **Diagnóstico:** el error `Failed to load url ../styles/forms.css` en `/admin` provino de un `astro dev` iniciado antes de crear/importar `forms.css`; Vite conservó la resolución fallida en caché. El archivo y el import existían en HEAD; tras reiniciar el servidor, `/admin` volvió a responder correctamente.
+- **Smoke HTTP (`scripts/smoke-routes.mjs`, scripts `test:smoke` y `test:smoke:preview`):** arranca un servidor propio en un puerto libre (no reutiliza un dev lock activo), descubre todas las rutas de `src/pages/**` (18), valida estados esperados (públicas 200, `/403` 403, privadas `/admin/**` y `/mi-espacio/**` redirigen a `/acceso` sin sesión), ausencia de 5xx y de marcadores de error de Vite/Astro en HTML y logs, y presencia de `#vc-theme-boot` y toggle donde corresponde. Integrado en CI como gates 5 y 6.
+- **Guardrail de imports (`scripts/check-guardrails.mjs`):** todo import relativo (`./`, `../`) en `.astro`, `.vue`, `.ts`, `.css` y `.mjs` debe resolver a un archivo real. Se validó con un archivo roto temporal y se documenta la regla de reiniciar `astro dev` al crear/renombrar archivos importados.
+- **Comando compuesto:** `npm run verify` encadena guardrails, check, PGlite, build, presupuestos y ambos smokes.
+
+### 8.2 Pulido de formularios y tablas admin
+
+- **Disponibilidad (`SpacesManager.vue`):** el formulario de consulta pasa de flex desalineado a grid (`Repeat(auto-fit, minmax(min(100%, 13rem), 1fr))`) con campos alineados arriba y acciones (`Consultar`) en fila propia.
+- **Tablas (`DataTable.vue` + `types.ts`):** nuevos metadatos de columna `minWidth` y `nowrap` aplicados en `<th>/<td>` en escritorio y neutralizados en modo tarjeta móvil; se conserva el scroll horizontal de la región cuando la tabla suma anchos mínimos.
+- **Fechas/horas:** nuevo `StackedDateTime.vue` (fecha con `formatBogotaDate`, hora con `formatBogotaTime` en dos líneas). Se corrigió `IntentsManager.vue`, que pasaba un ISO completo a `formatBogotaDateOnly` (devolvía `—`) y duplicaba la fecha en la línea de hora; ahora usa `formatBogotaDate`/`StackedDateTime`. Se aplicaron anchos/nowrap y formato consistente en `PlanAssignmentPanel.vue` (vigencia en dos líneas `Inicio → Vence`, saldo y beneficiarios sin compresión), `BookingsManager.vue`, `ServiceSessionsPanel.vue`, `CampaignActivitiesPanel.vue`, `CampaignsManager.vue`, `PlansManager.vue`, `ServicesManager.vue`, `SpacesManager.vue`, `UsersManager.vue` y `RelationsPanel.vue`.
+
+### 8.3 Lección aprendida
+
+Un smoke de rutas reales sobre servidor fresco detecta fallos de resolución/hidratación que `check` y `build` no ven (p. ej. caché de Vite o redirecciones SSR), y el guardrail de imports evita que un import relativo roto llegue al commit. Ambos son gates obligatorios en el Definition of Done (`AGENTS.md` §5) y en CI.
