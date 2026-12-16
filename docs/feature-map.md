@@ -4,7 +4,7 @@ Mapa vivo de capacidades, archivos críticos, invariantes de arquitectura y Eval
 
 | Dominio / Feature | Rutas y Archivos Clave | Invariantes Críticos (No Romper) | Evals / Guardrails |
 | :--- | :--- | :--- | :--- |
-| **Sistema de Diseño y Tema** | `src/styles/global.css`, `src/layouts/BaseLayout.astro`, `src/components/layout/ThemeToggle.astro` | Solo tokens OKLCH + `light-dark()`; cero hex en componentes; `#vc-theme-boot` primer script en `<head>` sin FOUC. | `npm run check:budgets`, `npm run check:guardrails` |
+| **Sistema de Diseño y Tema** | `src/styles/global.css`, `src/layouts/BaseLayout.astro`, `src/components/ui/ThemeToggle.astro` | Solo tokens OKLCH + `light-dark()`; cero hex en componentes; `#vc-theme-boot` primer script en `<head>` sin FOUC. | `npm run check:budgets`, `npm run check:guardrails` |
 | **Landing Page Pública (`/`)** | `src/pages/index.astro`, `src/components/sections/*`, `src/components/layout/Header.astro` | Máximo 2 `<script>` en `/`; `BrandLogo` siempre variante `dark` sobre `header--overlay`; `img-auto-parallax` diferido. | `astro.config.ts` (`landingRevealGuard`), `npm run check:budgets` |
 | **Autenticación y Sesión** | `src/middleware.ts`, `src/lib/supabase.ts`, `src/lib/profile-cache.ts`, `src/pages/acceso.astro`, `src/pages/api/auth/*` | Supabase solo en servidor con cookies `HttpOnly`; `vc_profile` firmado HMAC-SHA256; protección CSRF same-origin. | `npm run db:test:pglite`, `npm run check:guardrails` |
 | **Base de Datos y RLS** | `supabase/migrations/0001..0013`, `src/lib/database.types.ts` | RLS activo en 100% de tablas; `anon` sin acceso; mutaciones de usuario vía RPCs `SECURITY DEFINER`. | `npm run db:test:pglite` (133/133 PASS) |

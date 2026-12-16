@@ -11,7 +11,7 @@
 
 ## 1. Resumen ejecutivo
 
-La Fase 1B convierte la landing estática en una plataforma operable por el administrador sin sacrificar el principio rector del proyecto: **la landing `/` sigue siendo SSG, estática y con 0 KB de JavaScript**.
+La Fase 1B convierte la landing estática en una plataforma operable por el administrador sin sacrificar el principio rector del proyecto: **la landing `/` sigue siendo SSG y estática, con solo dos micro-scripts inline (≤ 3 KB gzip) y cero hidratación**.
 
 La entrega se apoya en cinco decisiones estructurales:
 
@@ -51,7 +51,7 @@ El resultado es un panel `/admin` completo (usuarios y relaciones, portafolio, e
 
 ### 2.3 Invariantes que no se negocian
 
-1. `dist/index.html` no contiene `<script>` ni referencias a chunks JS.
+1. `dist/index.html` solo contiene los dos `<script>` inline permitidos (`#vc-theme-boot` + reveal/loader) y ningún chunk JS externo síncrono.
 2. Ninguna clave de Supabase llega al bundle cliente.
 3. Ningún color hexadecimal fuera de `src/styles/global.css`.
 4. Ningún `any`, `@ts-ignore` ni `as unknown as`.
@@ -2481,7 +2481,7 @@ Reglas de uso:
 | `/acceso` | ≤ 120 KB gzip de JS |
 | `/admin` | ≤ 180 KB gzip de JS |
 | Cualquier isla | Sin `@supabase/supabase-js` en el bundle |
-| Landing `/` | 0 KB de JS |
+| Landing `/` | ≤ 18 KB gzip de JS + CSS (2 scripts inline; ≤ 3 KB gzip de JS) |
 
 Notas de latencia (navegación privada con Supabase Cloud):
 
@@ -2492,7 +2492,7 @@ Notas de latencia (navegación privada con Supabase Cloud):
   ola con `Promise.all`; no quedan cascadas `await` encadenadas.
 - El sidebar usa `data-astro-prefetch` (estrategia `hover` configurada en
   `astro.config.ts`); las vistas se piden al pasar el cursor, antes del clic.
-- La landing conserva **1 `<script>`** inicial (el inline de reveal + loader diferido, < 3 KB gzip) y un único chunk diferido (`img-auto-parallax`, ≤ 130 KB gzip, tras `load` + idle): la integración `landingRevealGuard` retira del `index.html` el script del prefetch que Astro inyecta, falla el build si hubiera otro script, si el reveal no contuviera `IntersectionObserver` o si un `import()` dinámico resolviera a un chunk ajeno al WebComponent. Ver presupuestos JS + CSS ≤ 17 KB gzip inicial y ≤ 130 KB gzip diferidos en §13.1 de la spec 01.
+- La landing conserva **2 `<script>`** inline (`#vc-theme-boot` + reveal + loader diferido, < 3 KB gzip) y un único chunk diferido (`img-auto-parallax`, ≤ 130 KB gzip, tras `load` + idle): la integración `landingRevealGuard` retira del `index.html` el script del prefetch que Astro inyecta, falla el build si hubiera otro script, si el reveal no contuviera `IntersectionObserver` o si un `import()` dinámico resolviera a un chunk ajeno al WebComponent. Ver presupuestos JS + CSS ≤ 18 KB gzip inicial y ≤ 130 KB gzip diferidos en §13.1 de la spec 01.
 
 ---
 
@@ -3369,7 +3369,7 @@ Orden de migraciones:
 - Anónimo en `/admin` → `302 /acceso?next=%2Fadmin`.
 - Usuario no admin → `403`.
 - Admin → `200`.
-- `dist/index.html` sin `<script>`.
+- `dist/index.html` con exactamente 2 `<script>` inline (tema + reveal/loader) y sin chunks JS externos síncronos.
 - Logout limpia cookies y vuelve a `/acceso`.
 
 ### 1B.4 — Shell del administrador y sistema de diseño
@@ -3448,7 +3448,7 @@ Orden de migraciones:
 - Pruebas de negocio (aforo, espacio, cupo, transiciones).
 - Auditoría de accesibilidad: teclado, foco, etiquetas, errores, diálogos, tablas, zoom 200 %, `prefers-reduced-motion`, `forced-colors`.
 - Auditoría de rendimiento: presupuestos de §11.9.
-- Greps de control: sin `any`, sin hex fuera de `global.css`, sin `PUBLIC_` para Supabase, sin `service_role`, sin JS en la landing.
+- Greps de control: sin `any`, sin hex fuera de `global.css`, sin `PUBLIC_` para Supabase, sin `service_role`, sin JS de hidratación en la landing (solo los 2 scripts inline permitidos).
 - Actualizar este documento con resultados y decisiones finales.
 
 **Verificación final:** `npm ci`, `npm run check`, `npm run build`, `supabase db reset`, `supabase test db` en verde.
@@ -3470,7 +3470,7 @@ Orden de migraciones:
 
 ### 15.2 Landing y rendimiento
 
-- [ ] `dist/index.html` no contiene `<script>` ni chunks JS.
+- [ ] `dist/index.html` contiene exactamente 2 `<script>` inline (tema + reveal/loader) y ningún chunk JS externo.
 - [ ] `/` sigue siendo SSG y no consulta Supabase.
 - [ ] `/acceso` ≤ 120 KB gzip; `/admin` ≤ 180 KB gzip.
 - [ ] `@supabase/supabase-js` no aparece en el bundle cliente.
@@ -3637,7 +3637,7 @@ npm run db:test:pglite # migraciones + reglas de negocio sobre PGlite
 | `npm run check` | **0 errores, 0 warnings, 0 hints** (93 archivos) |
 | `npm run build` | Build completo; `dist/client` + `dist/server` generados |
 | `npm run db:test:pglite` | **9 migraciones · 78 aserciones · 78 PASS · 0 FAIL** |
-| `dist/client/index.html` | **1 etiqueta `<script>`** (reveal inline con `IntersectionObserver`), 0 chunks JS externos de la landing |
+| `dist/client/index.html` | **2 etiquetas `<script>`** (`#vc-theme-boot` + reveal inline con `IntersectionObserver`), 0 chunks JS externos de la landing |
 | JS de `/admin/*` | Peor caso acumulado: **111 KB gzip** (suma de todos los chunks del panel) ≤ 180 KB |
 | JS de `/acceso` | Sin chunks externos: solo el módulo inline del flujo OTP, muy por debajo de 120 KB |
 | `@supabase/supabase-js` en cliente | **0 apariciones** en `dist/client` |
@@ -3767,7 +3767,7 @@ En Vercel solo cambia el adaptador en `astro.config.ts`; el resto del build es i
 - [x] `npm run check` sin errores ni warnings.
 - [x] `npm run build` completo.
 - [x] `npm run db:test:pglite` con 78/78 aserciones.
-- [x] `dist/client/index.html` con exactamente 1 `<script>` (reveal inline con `IntersectionObserver`).
+- [x] `dist/client/index.html` con exactamente 2 `<script>` (`#vc-theme-boot` + reveal inline con `IntersectionObserver`).
 - [x] `/admin/*` ≤ 180 KB gzip de JS; `/acceso` ≤ 120 KB gzip.
 - [x] Sin `@supabase/supabase-js` ni `zod` en el bundle cliente.
 - [x] Sin `any`, `@ts-ignore` ni casts inseguros en `src/`.

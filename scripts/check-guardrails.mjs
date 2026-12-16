@@ -33,18 +33,27 @@ function checkSrcFile(file) {
   if (!['.astro', '.vue', '.ts', '.css', '.mjs'].includes(ext)) return;
   const content = readFileSync(file, 'utf8');
 
-  // Guardrail 1: Prohibido colores hexadecimales fuera de global.css y svg.ts
-  if (file !== 'src/styles/global.css' && file !== 'src/lib/svg.ts' && file !== 'src/data/site.ts') {
+  // Guardrail 1: Prohibido colores hexadecimales fuera de global.css, svg.ts y site.ts
+  if (file !== 'src/styles/global.css' && file !== 'src/components/admin/shared/svg.ts' && file !== 'src/data/site.ts') {
     const hexMatches = content.match(/#[0-9a-fA-F]{3,8}\b/g);
     if (hexMatches) {
       violations.push(`[HEX-TOKEN] ${file}: colores hexadecimales detectados (${hexMatches.slice(0, 3).join(', ')})`);
     }
   }
 
-  // Guardrail 2: Prohibido uso explícito de `any`
+  // Guardrail 2: Prohibido uso explícito de `any` y supresiones de TypeScript
   if (['.ts', '.vue', '.astro'].includes(ext) && file !== 'src/lib/database.types.ts') {
-    if (/:\s*any\b|\bas\s+any\b|<any>/.test(content)) {
-      violations.push(`[NO-ANY] ${file}: uso explícito de 'any' detectado`);
+    const forbiddenTypePatterns = [
+      /:\s*any\b/,
+      /\bas\s+any\b/,
+      /<any>/,
+      /\bany\s*\[\]/,
+      /Record\s*<\s*string\s*,\s*any\s*>/,
+      /@ts-ignore\b/,
+      /@ts-expect-error\b/,
+    ];
+    if (forbiddenTypePatterns.some((pattern) => pattern.test(content))) {
+      violations.push(`[NO-ANY] ${file}: uso explícito de 'any' o supresión de tipos detectado`);
     }
   }
 
@@ -56,7 +65,14 @@ function checkSrcFile(file) {
   }
 
   // Guardrail 4: Rutas privadas y APIs deben tener prerender = false
-  if ((file.startsWith('src/pages/admin/') || file.startsWith('src/pages/mi-espacio/') || file.startsWith('src/pages/api/')) && ['.astro', '.ts'].includes(ext)) {
+  const isPrivateRoute =
+    file.startsWith('src/pages/admin/') ||
+    file.startsWith('src/pages/mi-espacio/') ||
+    file.startsWith('src/pages/api/') ||
+    file.startsWith('src/pages/auth/') ||
+    file === 'src/pages/acceso.astro' ||
+    file === 'src/pages/403.astro';
+  if (isPrivateRoute && ['.astro', '.ts'].includes(ext)) {
     if (!content.includes('export const prerender = false')) {
       violations.push(`[SSR-GUARD] ${file}: falta 'export const prerender = false' en ruta privada/API`);
     }

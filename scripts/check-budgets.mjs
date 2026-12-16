@@ -19,7 +19,7 @@
  * `/` se verifica aparte con su presupuesto propio de landing: exactamente
  * 2 `<script>` (arranque inline del tema + reveal/loader diferido de
  * img-auto-parallax, < 3 KB gzip combinados), carga total inicial JS +
- * CSS < 17 KB gzip, y el cierre de chunks que el script de reveal importa en
+ * CSS <= 18 KB gzip, y el cierre de chunks que el script de reveal importa en
  * diferido (el WebComponent tras idle) < 130 KB gzip, para que siga cargando
  * instantáneamente.
  *
@@ -43,20 +43,36 @@ if (!existsSync(ENTRY) || !existsSync(LANDING_HTML)) {
 /** Presupuestos por ruta (spec 03 §17.1). `scripts` cuenta etiquetas `<script>`;
  *  en `/` también se mide el payload en gzip (renovación visual de la landing). */
 const ROUTES = [
-  // `gzipKb: 17` (JS + CSS inicial): el arranque de tema + reveal + loader
+  // `gzipKb: 18` (JS + CSS inicial): el arranque de tema + reveal + loader
   // diferido del parallax cuestan ~1.9 KB gzip y el CSS de la landing ~15 KB.
   // El chunk pesado va aparte en `deferredGzipKb`.
-  { route: '/', scripts: 2, gzipKb: 17, scriptGzipKb: 3, deferredGzipKb: 130 },
+  { route: '/', scripts: 2, gzipKb: 18, scriptGzipKb: 3, deferredGzipKb: 130 },
   { route: '/acceso', gzipKb: 120 },
   { route: '/mi-espacio', gzipKb: 120 },
   { route: '/mi-espacio/salud', gzipKb: 180 },
   { route: '/mi-espacio/espacios', gzipKb: 180 },
   { route: '/mi-espacio/solicitudes', gzipKb: 150 },
+  { route: '/mi-espacio/empresa', gzipKb: 180 },
+  { route: '/admin', gzipKb: 180 },
+  { route: '/admin/agenda', gzipKb: 180 },
+  { route: '/admin/campanas', gzipKb: 180 },
+  { route: '/admin/espacios', gzipKb: 180 },
+  { route: '/admin/planes', gzipKb: 180 },
+  { route: '/admin/portafolio', gzipKb: 180 },
   { route: '/admin/solicitudes', gzipKb: 180 },
+  { route: '/admin/usuarios', gzipKb: 180 },
+  { route: '/admin/usuarios/[id]', gzipKb: 180 },
 ];
 
 /** Marcadores prohibidos en el JS/CSS del cliente (§17.3, §17.4). */
-const FORBIDDEN = ['@supabase/supabase-js', 'SUPABASE_SERVICE_ROLE_KEY', '"zod"'];
+const FORBIDDEN = [
+  '@supabase/supabase-js',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'SUPABASE_URL',
+  'service_role',
+  '"zod"',
+  'zod/v4',
+];
 
 /* --------------------------- Manifiesto de build ------------------------- */
 

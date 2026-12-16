@@ -13,6 +13,8 @@
     "preview": "astro preview",
     "check": "astro check && vue-tsc --noEmit",
     "check:vue": "vue-tsc --noEmit",
+    "check:guardrails": "node scripts/check-guardrails.mjs",
+    "hooks:install": "git config core.hooksPath scripts/hooks",
     "db:types": "supabase gen types typescript --local > src/lib/database.types.ts",
     "db:types:pglite": "node scripts/pglite/gen-types.mjs",
     "db:reset": "supabase db reset",
@@ -33,7 +35,6 @@
     "@supabase/supabase-js": "^2.120.0",
     "astro": "^7.4.13",
     "img-auto-parallax": "^0.3.3",
-    "motion-v": "^2.14.0",
     "vue": "^3.5.46",
     "zod": "^4.6.7"
   },

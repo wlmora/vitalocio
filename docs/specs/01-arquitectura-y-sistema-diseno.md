@@ -18,7 +18,7 @@ La arquitectura se apoya en cinco principios:
 1. **Zero-JS por defecto, con tres excepciones acotadas:** la landing se renderiza en build y ningún componente se hidrata. Excepción 1: `#vc-theme-boot`, script inline bloqueante en `<head>` que aplica el tema guardado antes del primer pintado (~0.3 KB). Excepción 2: un micro-script inline (reveal al hacer scroll con `IntersectionObserver` + loader diferido del WebComponent `img-auto-parallax` del Hero, importado tras `load` + `requestIdleCallback`; juntos < 3 KB gzip inicial) validado por `landingRevealGuard` en cada build. Excepción 3: el único chunk diferido permitido es el de `img-auto-parallax` (≤ 130 KB gzip), cargado fuera del camino crítico; el `<picture>` estático del Hero (`fetchpriority="high"`) pinta la imagen al instante y el WebComponent solo se superpone tras `parallax-ready`.
 2. **Tokens semánticos, no colores sueltos:** los componentes consumen tokens; la paleta cruda vive únicamente en `src/styles/global.css`.
 3. **Tema nativo y moderno:** `light-dark()` con `color-scheme`, clases `.light` / `.dark` en `<html>` y superficies forzadas para secciones oscuras.
-4. **Rendimiento como requisito de diseño:** una sola imagen LCP por breakpoint, fuentes self-hosted y JavaScript casi nulo en la landing (solo el reveal, sin hidratación ni terceros).
+4. **Rendimiento como requisito de diseño:** una sola imagen LCP por breakpoint, fuentes self-hosted y JavaScript casi nulo en la landing (tema + reveal, sin hidratación ni terceros).
 5. **Accesibilidad desde el primer componente:** contraste AA, foco visible, objetivos táctiles de 44 px y respeto por `prefers-reduced-motion`.
 
 La implementación fue **aprobada el 2026-11-25** con los activos reales y las respuestas a §18. Las Fases 1–6 se ejecutan de forma incremental, validando `npm run check` y `npm run build` al cierre de cada una.
@@ -1162,7 +1162,7 @@ El copy es una propuesta; se valida con el equipo antes de publicar. No se inclu
 
 ### 10.5 Composición completa de la landing (renovación 2026-12)
 
-Orden de `src/pages/index.astro`, todo estático salvo el micro-script de reveal:
+Orden de `src/pages/index.astro`, todo estático salvo los micro-scripts de tema y reveal:
 
 1. **`Hero.astro`** — badge luminoso (`beacon-ping`), H1 editorial, lead, CTA primario con `shadow-glow-cyan` y CTA secundario a `/acceso?intent=member`. Entrada CSS escalonada con `reveal-up-rise` + `--ease-expo`. Sobre el `<picture>` estático (LCP) se superpone la capa `<img-auto-parallax>` diferida (URLs `getImage()` en `data-desktop-src`/`data-mobile-src`; visible solo con `data-live` tras `parallax-ready`; el scrim `z-index: 1` queda por encima y protege el contraste AA; inerte con `prefers-reduced-motion`).
 2. **`ManifestoBand.astro`** — contenido con `reveal-up` y `--reveal-delay`.
@@ -1352,7 +1352,7 @@ La página sigue siendo accesible por URL directa para el equipo. No se protege 
 | Métrica | Objetivo |
 | --- | --- |
 | JavaScript en `/` | **≤ 3 KB gzip** (dos scripts inline: arranque de tema `#vc-theme-boot` + reveal al scroll con loader diferido; sin hidratación, sin analítica, sin terceros). El chunk pesado de `img-auto-parallax` va en diferido (≤ 130 KB gzip). |
-| JS + CSS en `/` | **≤ 17 KB gzip** inicial (medido por `check:budgets`). |
+| JS + CSS en `/` | **≤ 18 KB gzip** inicial (medido por `check:budgets`). |
 | JavaScript en `/ui-kit` | ≤ 2 KB para el selector de tema. |
 | HTML de `/` | ≤ 40 KB sin comprimir. |
 | CSS inicial | ≤ 50 KB comprimido (Brotli). |
@@ -1562,8 +1562,8 @@ Verificaciones automáticas ejecutadas en la raíz del proyecto tras la revisió
 | `node -v` / `npm -v` | `v24.22.3` / `11.19.1` |
 | `npm run check` | 0 errores, 0 warnings, 0 hints (18 archivos). |
 | `npm run build` | Éxito; 2 páginas + `robots.txt` + sitemap. |
-| `dist/` con archivos `.js` | Ninguno. La integración Vue se difiere hasta la primera isla. |
-| `<script>` en `dist/index.html` | Ninguno. |
+| `dist/` con chunks JS | Landing: solo `img-auto-parallax` (diferido); islas Vue en rutas privadas. |
+| `<script>` en `dist/index.html` | Dos scripts inline: `#vc-theme-boot` (tema) + reveal/loader de `img-auto-parallax`. |
 | `<script>` en `dist/ui-kit/index.html` | Solo el selector de tema inline. |
 | `dist/ui-kit/index.html` | `noindex, nofollow`; excluido del sitemap y de `robots.txt`. |
 | Sitemap | Solo `https://vitalocio.com/`. |
