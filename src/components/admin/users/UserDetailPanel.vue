@@ -25,8 +25,10 @@ import { useForm } from '../../../lib/composables/useForm';
 import { useToast } from '../../../lib/composables/useToast';
 import { formatBogotaDateOnly, formatBogotaDateTime } from '../../../lib/datetime';
 import ConfirmDialog from '../shared/ConfirmDialog.vue';
+import ChoiceGroup from '../shared/ChoiceGroup.vue';
 import FormField from '../shared/FormField.vue';
 import StatusBadge from '../shared/StatusBadge.vue';
+import TextareaField from '../shared/TextareaField.vue';
 import ToastRegion from '../shared/ToastRegion.vue';
 import { ChevronLeft } from '../shared/svg';
 
@@ -98,11 +100,13 @@ const categoryOptions = (Object.keys(USER_CATEGORY_LABELS) as UserCategory[]).ma
   key,
   label: USER_CATEGORY_LABELS[key],
 }));
+const categoryChoices = categoryOptions.map((opt) => ({ value: opt.key, label: opt.label }));
 
-function toggleCategory(category: UserCategory): void {
-  const index = categories.value.indexOf(category);
-  if (index >= 0) categories.value.splice(index, 1);
-  else categories.value.push(category);
+function onCategoriesChange(value: string | string[]): void {
+  const next = Array.isArray(value) ? value : [value];
+  categories.value = next.filter((item): item is UserCategory =>
+    (Object.keys(USER_CATEGORY_LABELS) as UserCategory[]).includes(item as UserCategory),
+  );
   if (categories.value.length > 0) categoriesError.value = null;
 }
 
@@ -254,11 +258,14 @@ function reactivate(): void {
     <!-- Datos editables -->
     <section class="panel" aria-labelledby="data-title">
       <h2 id="data-title" class="panel__title">Datos del perfil</h2>
-      <form class="form-grid" novalidate @submit.prevent="save">
+      <form class="form-stack" novalidate @submit.prevent="save">
         <div v-if="showSummary && submitError" class="form-summary" role="alert">
           {{ submitError }}
         </div>
 
+        <fieldset class="form-section">
+          <legend>Datos personales y contacto</legend>
+          <div class="form-grid">
         <FormField label="Nombre" required :error="formErrors.firstName" v-slot="{ id, describedBy, invalid }">
           <input
             :id="id"
@@ -321,6 +328,21 @@ function reactivate(): void {
           />
         </FormField>
 
+        <FormField label="Fecha de nacimiento" hint="Opcional." v-slot="{ id, describedBy }">
+          <input
+            :id="id"
+            v-model="formValues.birthDate"
+            class="control"
+            type="date"
+            :aria-describedby="describedBy"
+          />
+        </FormField>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-section">
+          <legend>Documento y organización</legend>
+          <div class="form-grid">
         <FormField label="Tipo de documento" v-slot="{ id }">
           <select :id="id" v-model="formValues.documentType" class="control">
             <option value="">Sin documento</option>
@@ -347,16 +369,6 @@ function reactivate(): void {
           />
         </FormField>
 
-        <FormField label="Fecha de nacimiento" hint="Opcional." v-slot="{ id, describedBy }">
-          <input
-            :id="id"
-            v-model="formValues.birthDate"
-            class="control"
-            type="date"
-            :aria-describedby="describedBy"
-          />
-        </FormField>
-
         <FormField
           label="Organización"
           :error="formErrors.organizationName"
@@ -372,37 +384,33 @@ function reactivate(): void {
             @input="onFieldInput('organizationName')"
           />
         </FormField>
-
-        <FormField label="Notas" hint="Opcional. Hasta 2000 caracteres." class="form-grid__wide" v-slot="{ id, describedBy }">
-          <textarea
-            :id="id"
-            v-model="formValues.notes"
-            class="control control--area"
-            rows="3"
-            :aria-describedby="describedBy"
-          ></textarea>
-        </FormField>
-
-        <fieldset class="categories">
-          <legend class="categories__legend">
-            Categorías
-            <span aria-hidden="true">*</span>
-            <span class="sr-only"> (obligatorio)</span>
-          </legend>
-          <div class="categories__list">
-            <label v-for="opt in categoryOptions" :key="opt.key" class="categories__option">
-              <input
-                type="checkbox"
-                :value="opt.key"
-                :checked="categories.includes(opt.key)"
-                @change="toggleCategory(opt.key)"
-              />
-              <span>{{ opt.label }}</span>
-            </label>
           </div>
-          <p v-if="categoriesError" class="categories__error" role="alert">
-            {{ categoriesError }}
-          </p>
+        </fieldset>
+
+        <fieldset class="form-section">
+          <legend>Notas y alcance</legend>
+          <div class="form-grid">
+            <TextareaField
+              v-model="formValues.notes"
+              label="Notas"
+              hint="Opcional. Hasta 2000 caracteres."
+              class="form-grid__wide"
+              :rows="3"
+              :maxlength="2000"
+            />
+
+            <ChoiceGroup
+              type="checkbox"
+              name="user-categories"
+              legend="Categorías"
+              required
+              class="form-grid__wide"
+              :options="categoryChoices"
+              :model-value="categories"
+              :error="categoriesError"
+              @update:model-value="onCategoriesChange"
+            />
+          </div>
         </fieldset>
 
         <div class="form-actions">
@@ -594,102 +602,6 @@ function reactivate(): void {
 
 .account .panel__note {
   flex: 1 1 16rem;
-}
-
-/* --------------------------------- Formulario --------------------------- */
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: 1rem;
-}
-
-.form-grid__wide {
-  grid-column: 1 / -1;
-}
-
-.form-summary {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--color-border-danger);
-  border-radius: var(--radius-sm);
-  background: var(--color-feedback-danger-surface);
-  color: var(--color-feedback-danger-ink);
-  font-size: var(--text-sm);
-}
-
-.control {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.control:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.control--area {
-  min-height: 5rem;
-  resize: vertical;
-}
-
-.categories {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.categories__legend {
-  padding: 0;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-
-.categories__list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-block-start: 0.5rem;
-}
-
-.categories__option {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-height: 2.75rem;
-  padding: 0 0.5rem;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-elevated);
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
-.categories__option:has(input:focus-visible) {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.categories__error {
-  margin: 0.5rem 0 0;
-  font-size: var(--text-xs);
-  color: var(--color-feedback-danger-ink);
-}
-
-.form-actions {
-  grid-column: 1 / -1;
-  display: flex;
-  justify-content: flex-end;
 }
 
 /* --------------------------------- Botones ------------------------------ */

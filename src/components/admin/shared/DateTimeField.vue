@@ -7,6 +7,7 @@ import FormField from './FormField.vue';
  * Campo `datetime-local` etiquetado “Hora de Colombia (America/Bogota)”
  * (spec 02 §11.5, §11.7): el `modelValue` viaja como ISO 8601 UTC y el input
  * habla en hora de Bogotá; la conversión es explícita en ambos sentidos.
+ * Usa la métrica común `.control` (T-002).
  *
  * ```vue
  * <DateTimeField v-model="startsAt" label="Inicio" :error="errors.startsAt" required />
@@ -61,7 +62,7 @@ function onInput(event: Event): void {
     <input
       :id="id"
       type="datetime-local"
-      class="datetime-field"
+      class="control"
       :name="name"
       :value="inputValue"
       :min="min ? toBogotaInputValue(min) : undefined"
@@ -73,22 +74,3 @@ function onInput(event: Event): void {
     />
   </FormField>
 </template>
-
-<style scoped>
-.datetime-field {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.625rem 1rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-  color-scheme: light dark;
-}
-
-.datetime-field[aria-invalid='true'] {
-  border-color: var(--color-border-danger);
-}
-</style>

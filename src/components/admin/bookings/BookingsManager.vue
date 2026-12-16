@@ -1126,23 +1126,6 @@ function canReschedule(row: BookingDto): boolean {
   gap: 0.5rem;
 }
 
-.control {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.control:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
 /* -------------------------------- Botones ------------------------------- */
 
 .btn {

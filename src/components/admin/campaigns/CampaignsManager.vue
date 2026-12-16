@@ -26,6 +26,7 @@ import CurrencyInput from '../shared/CurrencyInput.vue';
 import DataTable from '../shared/DataTable.vue';
 import EmptyState from '../shared/EmptyState.vue';
 import FormField from '../shared/FormField.vue';
+import TextareaField from '../shared/TextareaField.vue';
 import PaginationNav from '../shared/PaginationNav.vue';
 import StatusBadge from '../shared/StatusBadge.vue';
 import ToastRegion from '../shared/ToastRegion.vue';
@@ -570,11 +571,14 @@ async function save(): Promise<void> {
       :dismissible="!submitting"
       @update:open="closeDialog"
     >
-      <form class="form-grid" novalidate @submit.prevent="save">
+      <form id="campaign-form" class="form-stack" novalidate @submit.prevent="save">
         <div v-if="showSummary && submitError" class="form-summary" role="alert">
           {{ submitError }}
         </div>
 
+        <fieldset class="form-section">
+          <legend>Campaña</legend>
+          <div class="form-grid">
         <FormField
           label="Nombre de la campaña"
           required
@@ -620,7 +624,12 @@ async function save(): Promise<void> {
             <option v-for="item in ownerResults" :key="item.id" :value="ownerLabelOf(item)" />
           </datalist>
         </FormField>
+          </div>
+        </fieldset>
 
+        <fieldset class="form-section">
+          <legend>Vigencia y presupuesto</legend>
+          <div class="form-grid">
         <FormField
           label="Inicio"
           required
@@ -681,26 +690,25 @@ async function save(): Promise<void> {
           label="Presupuesto (COP)"
           hint="Entero en pesos; vacío si aún no está definido."
         />
+          </div>
+        </fieldset>
 
-        <FormField
-          label="Descripción"
-          hint="Máximo 8000 caracteres."
-          class="form-grid__wide"
-          :error="formErrors.description"
-          v-slot="{ id, describedBy, invalid }"
-        >
-          <textarea
-            :id="id"
-            v-model="formValues.description"
-            class="control control--area"
-            rows="3"
-            :aria-describedby="describedBy"
-            :aria-invalid="invalid || undefined"
-            maxlength="8000"
-            @blur="onFieldBlur('description')"
-            @input="onFieldInput('description')"
-          ></textarea>
-        </FormField>
+        <fieldset class="form-section">
+          <legend>Detalles</legend>
+          <div class="form-grid">
+            <TextareaField
+              v-model="formValues.description"
+              label="Descripción"
+              hint="Máximo 8000 caracteres."
+              class="form-grid__wide"
+              :rows="3"
+              :maxlength="8000"
+              :error="formErrors.description"
+              @blur="onFieldBlur('description')"
+              @input="onFieldInput('description')"
+            />
+          </div>
+        </fieldset>
       </form>
 
       <template #footer>
@@ -708,11 +716,11 @@ async function save(): Promise<void> {
           Cancelar
         </button>
         <button
-          type="button"
+          type="submit"
+          form="campaign-form"
           class="btn btn--primary"
           :aria-busy="submitting || undefined"
           :disabled="submitting"
-          @click="save"
         >
           {{ editingId === null ? 'Crear campaña' : 'Guardar cambios' }}
         </button>
@@ -771,28 +779,6 @@ async function save(): Promise<void> {
 
 .toolbar__create {
   flex: none;
-}
-
-.control {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.control:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.control--area {
-  min-height: 5rem;
-  resize: vertical;
 }
 
 /* -------------------------------- Botones -------------------------------- */
@@ -909,28 +895,5 @@ async function save(): Promise<void> {
   min-height: 2.25rem;
   padding: 0 0.75rem;
   font-size: var(--text-xs);
-}
-
-/* ------------------------------ Formulario ------------------------------ */
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: 1rem;
-}
-
-.form-grid__wide {
-  grid-column: 1 / -1;
-}
-
-.form-summary {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--color-border-danger);
-  border-radius: var(--radius-sm);
-  background: var(--color-feedback-danger-surface);
-  color: var(--color-feedback-danger-ink);
-  font-size: var(--text-sm);
 }
 </style>

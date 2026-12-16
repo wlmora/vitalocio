@@ -1,0 +1,69 @@
+---
+/**
+ * Alternancia de tema claro/oscuro para layouts sin script propio de tema
+ * (portales, /acceso y /403). Se reutiliza `ThemeToggle.astro`.
+ *
+ * - Comparte `localStorage['vc-theme']` con la landing.
+ * - Sincroniza `aria-pressed` y `aria-label` de todos los toggles visibles.
+ * - Tolera almacenamiento bloqueado y sigue el cambio del sistema cuando no
+ *   hay preferencia explícita.
+ */
+---
+
+<script is:inline>
+  (() => {
+    const root = document.documentElement;
+    const toggles = Array.from(document.querySelectorAll('[data-theme-toggle]'));
+    if (toggles.length === 0) return;
+
+    const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const currentTheme = () =>
+      root.classList.contains('dark') ||
+      (!root.classList.contains('light') && darkQuery.matches)
+        ? 'dark'
+        : 'light';
+
+    const syncToggles = () => {
+      const isDark = currentTheme() === 'dark';
+      for (const toggle of toggles) {
+        toggle.setAttribute('aria-pressed', String(isDark));
+        toggle.setAttribute(
+          'aria-label',
+          isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro',
+        );
+      }
+    };
+
+    const applyTheme = (next) => {
+      root.classList.remove('light', 'dark');
+      root.classList.add(next);
+      root.style.colorScheme = next;
+      syncToggles();
+    };
+
+    for (const toggle of toggles) {
+      toggle.addEventListener('click', () => {
+        const next = currentTheme() === 'dark' ? 'light' : 'dark';
+        applyTheme(next);
+        try {
+          localStorage.setItem('vc-theme', next);
+        } catch {
+          /* Almacenamiento bloqueado: el cambio sigue en memoria. */
+        }
+      });
+    }
+
+    darkQuery.addEventListener('change', syncToggles);
+    window.addEventListener('storage', (event) => {
+      if (event.key !== 'vc-theme') return;
+      if (event.newValue === 'light' || event.newValue === 'dark') {
+        applyTheme(event.newValue);
+      } else {
+        root.classList.remove('light', 'dark');
+        root.style.removeProperty('color-scheme');
+        syncToggles();
+      }
+    });
+    syncToggles();
+  })();
+</script>

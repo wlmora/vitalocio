@@ -8,6 +8,7 @@ import { useForm } from '../../../lib/composables/useForm';
 import type { DependentCreateDto } from '../../../lib/portal-contract';
 import AppDialog from '../../admin/shared/AppDialog.vue';
 import FormField from '../../admin/shared/FormField.vue';
+import TextareaField from '../../admin/shared/TextareaField.vue';
 
 /**
  * Registrar o vincular un familiar (spec 03 §12.4.3, §13.4).
@@ -183,7 +184,7 @@ function reload(): void {
       </button>
     </div>
 
-    <form v-else class="form-grid" novalidate @submit.prevent="onSubmit">
+    <form id="dependent-form" v-else class="form-grid" novalidate @submit.prevent="onSubmit">
       <p v-if="showSummary && submitError" class="form-summary" role="alert">
         {{ submitError }}
       </p>
@@ -316,25 +317,17 @@ function reload(): void {
         <input :id="id" v-model="values.birthDate" class="control" type="date" />
       </FormField>
 
-      <FormField
-        class="field--wide"
+      <TextareaField
+        v-model="values.notes"
+        class="form-grid__wide"
         label="Notas"
         hint="Logística: alergias de entorno, preferencias o quién lo acompaña. Máximo 500 caracteres."
+        :rows="3"
+        :maxlength="500"
         :error="errors.notes"
-        v-slot="{ id, describedBy, invalid }"
-      >
-        <textarea
-          :id="id"
-          v-model="values.notes"
-          class="control control--area"
-          rows="3"
-          maxlength="500"
-          :aria-describedby="describedBy"
-          :aria-invalid="invalid || undefined"
-          @blur="onBlur('notes')"
-          @input="onInput('notes')"
-        />
-      </FormField>
+        @blur="onBlur('notes')"
+        @input="onInput('notes')"
+      />
     </form>
 
     <template #footer>
@@ -346,11 +339,11 @@ function reload(): void {
           Cancelar
         </button>
         <button
-          type="button"
+          type="submit"
+          form="dependent-form"
           class="btn btn--primary"
           :aria-busy="saving || undefined"
           :disabled="saving"
-          @click="onSubmit"
         >
           {{ saving ? 'Guardando…' : 'Registrar familiar' }}
         </button>
@@ -360,50 +353,6 @@ function reload(): void {
 </template>
 
 <style scoped>
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: 1rem;
-}
-
-.form-grid > .form-summary,
-.form-grid > .field--wide {
-  grid-column: 1 / -1;
-}
-
-.form-summary {
-  margin: 0;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--color-border-danger);
-  border-radius: var(--radius-sm);
-  background: var(--color-feedback-danger-surface);
-  color: var(--color-feedback-danger-ink);
-  font-size: var(--text-sm);
-}
-
-.control {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.control:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.control--area {
-  min-height: 5rem;
-  resize: vertical;
-  line-height: 1.5;
-}
-
 /* ------------------------------ Éxito ------------------------------ */
 
 .done {

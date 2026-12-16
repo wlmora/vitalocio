@@ -49,7 +49,7 @@ El resultado es un portal `/mi-espacio` con módulos por categoría, reservas de
 - **Datos clínicos**: diagnósticos, alergias, medicamentos, notas de salud. Solo identificación, contacto y relación de acudiente.
 - **Edición de perfil por el usuario**: nombre, documento, correo y teléfono siguen gestionándose desde `/admin` en 1C. El portal solo registra dependientes nuevos y solicita cambios por el formulario de intención.
 - **Desvinculación de dependientes**: solo el admin en 1C.
-- **Selector manual de tema**: `/mi-espacio` sigue `prefers-color-scheme` con los tokens existentes. No hay toggle en 1C.
+- **Selector manual de tema**: ~~`/mi-espacio` sigue `prefers-color-scheme` sin toggle en 1C.~~ **Superado por T-002:** layout, `/acceso` y `/403` comparten `ThemeBoot` y `ThemeToggle`; el tema claro/oscuro es persistente también en el portal y el acceso.
 - **Gestión de `app_settings` desde UI**: se cambia por SQL en 1C. La UI administrativa de ajustes queda para 1D.
 - **Realtime**: las islas refrescan por `fetch`; no hay suscripciones a canales de Supabase.
 - **Catálogo anónimo**: no se sirven páginas públicas que consulten Supabase. La landing conoce el catálogo por contenido estático y enlaces de intención.
@@ -79,7 +79,7 @@ El resultado es un portal `/mi-espacio` con módulos por categoría, reservas de
 | **D4** | Vincular dependientes solo a perfiles `unclaimed`. | Nunca se secuestra una cuenta activa; el invitado conserva su historial al reclamar. |
 | **D5** | La intención viaja en `next` y se registra tras `ensure_profile()`. | Sobrevive a magic link/OAuth y a cambios de dispositivo. |
 | **D6** | El portal aterriza siempre en `/mi-espacio`; los módulos por categoría se abren desde ahí. | Navegación predecible y una sola puerta de entrada. Si hay `next` válido, se respeta. |
-| **D7** | `/mi-espacio` sigue el tema del sistema, sin toggle manual en 1C. | Menos JS, menos estado y coherencia con la landing. |
+| **D7** | ~~`/mi-espacio` sigue el tema del sistema, sin toggle manual en 1C.~~ **Superado por T-002:** `PortalLayout` usa `ThemeBoot` + `ThemeToggle` + `ThemeToggleScript` compartidos y `forms.css` para sus formularios. | Un solo contrato de tema (`vc-theme`) y de formularios entre landing, acceso, admin y portal. |
 | **D8** | Un plan grupal se muestra como “Tú + N personas”; no se exponen nombres de coparticipantes salvo relación de acudiente. | Privacidad por defecto. |
 | **D9** | Reserva de espacio = `pending` con importe estimado; el admin confirma y ajusta. | No se cobra automáticamente ni se promete disponibilidad definitiva. |
 | **D10** | Servicios gratuitos = `waived` + `confirmed`; con precio y sin plan = `pending`/`unpaid`. | Refleja la realidad operativa sin pasarela. |
@@ -2963,14 +2963,15 @@ Estructura:
 ```text
 <html lang="es-CO">
   <head>
+    ThemeBoot (#vc-theme-boot, primer elemento)
     meta, title, description, robots noindex, canonical APP_URL
     fuentes Lora + Plus Jakarta Sans
-    global.css
+    global.css + forms.css
   </head>
   <body>
     <a class="skip-link" href="#contenido">Saltar al contenido</a>
     <header class="portal-topbar">
-      BrandLogo · "Mi espacio" · nombre · cerrar sesión
+      BrandLogo · "Mi espacio" · ThemeToggle · Menú móvil · nombre · cerrar sesión
     </header>
     <div class="portal-shell">
       <nav class="portal-nav" aria-label="Módulos de mi espacio">
@@ -3001,11 +3002,11 @@ Reglas de diseño:
   - `corporate_client` → “Portal corporativo” (`/mi-espacio/empresa`).
 - Si hay más de una categoría, se muestran todos los módulos; no hay dropdown con JS. Es una lista de enlaces con `aria-current="page"`.
 - Móvil: `<details><summary>Módulos</summary>…</details>` nativo, igual que `AdminLayout`.
-- Tema: `light-dark()` y `color-scheme`; sin toggle manual en 1C.
+- Tema: `ThemeBoot` primero en `<head>`, `forms.css` compartido, `ThemeToggle` en la topbar (escritorio y móvil) y `ThemeToggleScript` antes de `</body>` (T-002).
 - Tipografía: Lora para títulos, Plus Jakarta Sans para interfaz.
 - Superficies: `--color-bg-surface`, `--color-bg-elevated`, `--color-border-subtle`.
 - Acentos por categoría solo en iconos, bordes y eyebrows; nunca como texto de bajo contraste sobre tintes.
-- Reutiliza `Button`, `Card`, `Badge`, `StatusBadge`, `EmptyState`, `AppDialog`, `FormField`, `DateTimeField`, `ToastRegion` desde `src/components/admin/shared/`.
+- Reutiliza `Button`, `Card`, `Badge`, `StatusBadge`, `EmptyState`, `AppDialog`, `FormField`, `NumberField`, `TextareaField`, `ChoiceGroup`, `SwitchField`, `DateTimeField`, `ToastRegion` desde `src/components/admin/shared/`.
 - No se mueven componentes en 1C; se importan desde su ubicación actual. La promoción a `src/components/app/` se difiere.
 
 ### 12.3 `/mi-espacio` — Inicio
@@ -3180,7 +3181,7 @@ Reglas:
 - Todos los botones con texto o `aria-label`.
 - Diálogos: `<dialog>`, `showModal()`, cierre con `Esc`, foco devuelto al disparador.
 - Errores anunciados con `role="status"` / `aria-live="polite"`.
-- Formularios con `<label>` visible, `autocomplete` correcto y `inputmode` cuando aplica.
+- Formularios con `<label>` visible, `autocomplete` correcto e `inputmode` cuando aplica; usan `forms.css` y los componentes compartidos (`NumberField`, `TextareaField`, `ChoiceGroup`, `SwitchField`, `FormField`), envío con Enter y `role="alert"` para resúmenes de error.
 - Tablas con `<caption>`, `<th scope="col">` y responsive sin scroll horizontal a 320 px.
 - Rejilla de disponibilidad: no depender solo del color; “Ocupado” textual.
 - Zoom 200 % sin pérdida de contenido.
@@ -4352,7 +4353,7 @@ Estos greps del bundle y de presupuestos están automatizados en
 3. **`host_partner` puede reservar todos los espacios `available`** (consultorios, terraza, salones) en estado `pending` con importe estimado hasta confirmación del admin.
 4. **Cancelación antes del corte (24 h en `app_settings`) devuelve automáticamente el saldo al plan**; selección automática del plan con vencimiento más próximo, con override opcional.
 5. **Desvinculación de dependientes reservada al admin en 1C**; se exige al menos email o documento al registrar un dependiente.
-6. **`/mi-espacio` sigue el tema del sistema** (sin toggle manual en 1C); la intención se registra solo con parámetros `intent`/`service` o desde el formulario; `app_settings` se gestiona por SQL en 1C; se añaden `cancelled_by_profile_id` y `cancelled_at` a `bookings`.
+6. **`/mi-espacio` y `/acceso` comparten el tema claro/oscuro de la landing** (T-002: `ThemeBoot` + `ThemeToggle` + `ThemeToggleScript`, sin FOUC); la intención se registra solo con parámetros `intent`/`service` o desde el formulario; `app_settings` se gestiona por SQL en 1C; se añaden `cancelled_by_profile_id` y `cancelled_at` a `bookings`.
 7. **El portal aterriza siempre en `/mi-espacio`**; los módulos por categoría se abren desde ahí. Si hay `next` válido, se respeta.
 8. **No se muestran nombres de coparticipantes de un plan grupal** salvo relación de acudiente; el resumen muestra “Tú + N personas”.
 9. **Servicios gratuitos = `waived` + `confirmed`**; servicios con precio y sin plan = `pending`/`unpaid`.

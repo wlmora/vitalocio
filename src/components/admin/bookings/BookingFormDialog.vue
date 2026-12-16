@@ -22,9 +22,11 @@ import { useApi } from '../../../lib/composables/useApi';
 import { useForm } from '../../../lib/composables/useForm';
 import { formatBogotaDateOnly, formatBogotaDateTime } from '../../../lib/datetime';
 import AppDialog from '../shared/AppDialog.vue';
+import ChoiceGroup from '../shared/ChoiceGroup.vue';
 import CurrencyInput from '../shared/CurrencyInput.vue';
 import DateTimeField from '../shared/DateTimeField.vue';
 import FormField from '../shared/FormField.vue';
+import TextareaField from '../shared/TextareaField.vue';
 
 /**
  * Alta y reprogramación de reservas (spec 02 §12.7, §13.9, 1B.9).
@@ -456,6 +458,18 @@ function onTypeChange(): void {
   conflicts.value = [];
 }
 
+function onBookingTypeChange(value: string | string[]): void {
+  if (typeof value !== 'string') return;
+  values.bookingType = value;
+  onTypeChange();
+}
+
+function onPaymentChange(value: string | string[]): void {
+  if (typeof value !== 'string') return;
+  values.paymentStatus = value;
+  onInput('paymentStatus');
+}
+
 const description = computed(() =>
   props.mode === 'create'
     ? 'Inscribe a un beneficiario directo o en nombre de un tercero; el aforo y el saldo del paquete se validan al guardar.'
@@ -530,19 +544,21 @@ async function onSubmit(): Promise<void> {
     :dismissible="!saving"
     @update:open="onClose"
   >
-    <form class="form-grid" novalidate @submit.prevent="onSubmit">
+    <form id="booking-form" class="form-grid" novalidate @submit.prevent="onSubmit">
       <p v-if="showSummary && submitError" class="form-summary" role="alert">
         {{ submitError }}
       </p>
 
       <template v-if="mode === 'create'">
-        <FormField label="Tipo de reserva" required v-slot="{ id }">
-          <select :id="id" v-model="values.bookingType" class="control" @change="onTypeChange">
-            <option v-for="opt in typeOptions" :key="opt.key" :value="opt.key">
-              {{ opt.label }}
-            </option>
-          </select>
-        </FormField>
+        <ChoiceGroup
+          type="radio"
+          name="booking-type"
+          legend="Tipo de reserva"
+          required
+          :options="typeOptions.map((opt) => ({ value: opt.key, label: opt.label }))"
+          :model-value="values.bookingType"
+          @update:model-value="onBookingTypeChange"
+        />
 
         <FormField
           label="Beneficiario"
@@ -680,13 +696,14 @@ async function onSubmit(): Promise<void> {
       </template>
 
       <template v-if="mode === 'create'">
-        <FormField label="Pago" v-slot="{ id }">
-          <select :id="id" v-model="values.paymentStatus" class="control">
-            <option v-for="opt in paymentOptions" :key="opt.key" :value="opt.key">
-              {{ opt.label }}
-            </option>
-          </select>
-        </FormField>
+        <ChoiceGroup
+          type="radio"
+          name="booking-payment"
+          legend="Pago"
+          :options="paymentOptions.map((opt) => ({ value: opt.key, label: opt.label }))"
+          :model-value="values.paymentStatus"
+          @update:model-value="onPaymentChange"
+        />
 
         <FormField
           v-if="values.paymentStatus === 'covered_by_plan'"
@@ -724,24 +741,17 @@ async function onSubmit(): Promise<void> {
         />
       </template>
 
-      <FormField
+      <TextareaField
+        v-model="values.notes"
         label="Notas"
         hint="Máximo 2000 caracteres."
+        class="form-grid__wide"
+        :rows="3"
+        :maxlength="2000"
         :error="errors.notes"
-        v-slot="{ id, describedBy, invalid }"
-      >
-        <textarea
-          :id="id"
-          v-model="values.notes"
-          class="control control--area"
-          rows="3"
-          maxlength="2000"
-          :aria-describedby="describedBy"
-          :aria-invalid="invalid || undefined"
-          @blur="onBlur('notes')"
-          @input="onInput('notes')"
-        />
-      </FormField>
+        @blur="onBlur('notes')"
+        @input="onInput('notes')"
+      />
     </form>
 
     <template #footer>
@@ -749,11 +759,11 @@ async function onSubmit(): Promise<void> {
         Cancelar
       </button>
       <button
-        type="button"
+        type="submit"
+        form="booking-form"
         class="btn btn--primary"
         :aria-busy="saving || undefined"
         :disabled="saving"
-        @click="onSubmit"
       >
         {{ mode === 'create' ? 'Crear reserva' : 'Guardar horario' }}
       </button>
@@ -764,12 +774,6 @@ async function onSubmit(): Promise<void> {
 <style scoped>
 /* --------------------------------- Formulario --------------------------- */
 
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: 1rem;
-}
-
 .form-grid > .picked,
 .form-grid > .current,
 .form-grid > .conflict,
@@ -778,44 +782,10 @@ async function onSubmit(): Promise<void> {
   grid-column: 1 / -1;
 }
 
-.form-summary {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--color-border-danger);
-  border-radius: var(--radius-sm);
-  background: var(--color-feedback-danger-surface);
-  color: var(--color-feedback-danger-ink);
-  font-size: var(--text-sm);
-}
-
 .pair {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   gap: 1rem;
-}
-
-.control {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.control:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.control--area {
-  min-height: 5rem;
-  resize: vertical;
-  line-height: 1.5;
 }
 
 .field-note {

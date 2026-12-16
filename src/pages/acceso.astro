@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import '../styles/forms.css';
 import Button from '../components/ui/Button.astro';
 import { loginIntentSchema } from '../lib/schemas';
 import {
@@ -92,7 +93,7 @@ const subtitle =
       : 'Agenda, revisa tus reservas y solicita un plan a la medida.';
 ---
 
-<BaseLayout title="Acceso" noindex>
+<BaseLayout title="Acceso" noindex showThemeToggle themeToggleScript>
   <div class="acceso">
     <section class="acceso__card" aria-labelledby="acceso-title">
       {
@@ -149,8 +150,8 @@ const subtitle =
             <form id="otp-form" class="acceso__form" method="post">
               <input type="hidden" name="next" value={next} />
 
-              <div class="field">
-                <label for="email">Correo</label>
+              <div class="acceso-field">
+                <label class="acceso-field__label" for="email">Correo</label>
                 <input
                   id="email"
                   name="email"
@@ -158,12 +159,14 @@ const subtitle =
                   autocomplete="email"
                   inputmode="email"
                   placeholder="nombre@ejemplo.com"
+                  class="control"
+                  aria-describedby="status"
                   required
                 />
               </div>
 
-              <div class="field" id="token-wrap" hidden>
-                <label for="token">Código de verificación</label>
+              <div class="acceso-field" id="token-wrap" hidden>
+                <label class="acceso-field__label" for="token">Código de verificación</label>
                 <input
                   id="token"
                   name="token"
@@ -173,7 +176,8 @@ const subtitle =
                   maxlength="6"
                   pattern="[0-9]{6}"
                   placeholder="••••••"
-                  class="acceso__token"
+                  class="control acceso__token"
+                  aria-describedby="status"
                 />
               </div>
 
@@ -191,6 +195,7 @@ const subtitle =
               class="acceso__status"
               role="status"
               aria-live="polite"
+              aria-atomic="true"
               data-tone={initialError ? 'error' : undefined}
             >
               {initialError}
@@ -278,37 +283,6 @@ const subtitle =
   .acceso__form {
     display: grid;
     gap: 1rem;
-  }
-
-  .field {
-    display: grid;
-    gap: 0.5rem;
-  }
-
-  /* `hidden` debe ganar al `display: grid` de `.field`. */
-  .field[hidden] {
-    display: none;
-  }
-
-  .field label {
-    font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--color-text-primary);
-  }
-
-  .field input {
-    width: 100%;
-    min-height: 2.75rem;
-    padding: 0.625rem 1rem;
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-sm);
-    background: var(--color-bg-surface);
-    color: var(--color-text-primary);
-    font: inherit;
-  }
-
-  .field input::placeholder {
-    color: var(--color-text-muted);
   }
 
   .acceso__token {
@@ -462,15 +436,18 @@ const subtitle =
 
     /** Pide el código. Devuelve `true` si Supabase lo aceptó (siempre genérico). */
     const requestOtp = async (): Promise<boolean> => {
+      emailInput.removeAttribute('aria-invalid');
       const result = await post<{ sent: boolean }>('/api/auth/otp', {
         email: emailInput.value.trim(),
         next: nextInput?.value,
       });
       if (result.status !== 'ok') {
+        emailInput.setAttribute('aria-invalid', 'true');
         setStatus(
           serverMessage(result, 'Revisa el correo e inténtalo de nuevo.'),
           'error',
         );
+        emailInput.focus();
         return false;
       }
 
@@ -504,10 +481,12 @@ const subtitle =
         return;
       }
       if (result.status === 'http' && result.code === 401) {
+        tokenInput.setAttribute('aria-invalid', 'true');
         setStatus('El código no es válido o expiró. Puedes pedir uno nuevo.', 'error');
         tokenInput.select();
         return;
       }
+      tokenInput.setAttribute('aria-invalid', 'true');
       setStatus(serverMessage(result, 'Revisa el código e inténtalo de nuevo.'), 'error');
     };
 
@@ -527,6 +506,14 @@ const subtitle =
           if (submitBtn) submitBtn.disabled = false;
         }
       })();
+    });
+
+    emailInput.addEventListener('input', () => {
+      emailInput.removeAttribute('aria-invalid');
+    });
+
+    tokenInput.addEventListener('input', () => {
+      tokenInput.removeAttribute('aria-invalid');
     });
 
     resendBtn.addEventListener('click', () => {

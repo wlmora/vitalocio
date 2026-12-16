@@ -9,6 +9,10 @@ import { useForm } from '../../../lib/composables/useForm';
 import { useToast } from '../../../lib/composables/useToast';
 import { useUrlFilters } from '../../../lib/composables/useUrlFilters';
 import AppDialog from '../shared/AppDialog.vue';
+import ChoiceGroup from '../shared/ChoiceGroup.vue';
+import NumberField from '../shared/NumberField.vue';
+import SwitchField from '../shared/SwitchField.vue';
+import TextareaField from '../shared/TextareaField.vue';
 import ConfirmDialog from '../shared/ConfirmDialog.vue';
 import CurrencyInput from '../shared/CurrencyInput.vue';
 import DataTable from '../shared/DataTable.vue';
@@ -63,6 +67,7 @@ const scopeOptions = (Object.keys(PLAN_SCOPE_LABELS) as PlanScope[]).map((key) =
   key,
   label: PLAN_SCOPE_LABELS[key],
 }));
+const scopeChoices = scopeOptions.map((opt) => ({ value: opt.key, label: opt.label }));
 
 const activeOptions = [
   { key: '', label: 'Todos' },
@@ -300,8 +305,9 @@ function startEdit(row: PlanDto): void {
 }
 
 /** Al cambiar el alcance, el cupo se ajusta al mínimo permitido. */
-function onScopeChange(event: Event): void {
-  draftScope.value = (event.target as HTMLSelectElement).value as PlanScope;
+function onScopeChange(value: string | string[]): void {
+  if (typeof value !== 'string') return;
+  draftScope.value = value as PlanScope;
   if (draftScope.value === 'individual') formValues.maxMembers = '1';
   else if (Number(formValues.maxMembers) < 2) formValues.maxMembers = '2';
   validateField('maxMembers');
@@ -535,140 +541,118 @@ async function save(): Promise<void> {
       :dismissible="!submitting"
       @update:open="closeDialog"
     >
-      <form class="form-grid" novalidate @submit.prevent="save">
+      <form id="plan-form" class="form-stack" novalidate @submit.prevent="save">
         <div v-if="showSummary && submitError" class="form-summary" role="alert">
           {{ submitError }}
         </div>
 
-        <FormField
-          label="Nombre"
-          required
-          class="form-grid__wide"
-          :error="formErrors.name"
-          v-slot="{ id, describedBy, invalid }"
-        >
-          <input
-            :id="id"
-            v-model="formValues.name"
-            class="control"
-            placeholder="Paquete de 12 sesiones"
-            :aria-describedby="describedBy"
-            :aria-invalid="invalid || undefined"
-            required
-            @blur="onFieldBlur('name')"
-            @input="onFieldInput('name')"
-          />
-        </FormField>
+        <fieldset class="form-section">
+          <legend>Paquete</legend>
+          <div class="form-grid">
+            <FormField
+              label="Nombre"
+              required
+              class="form-grid__wide"
+              :error="formErrors.name"
+              v-slot="{ id, describedBy, invalid }"
+            >
+              <input
+                :id="id"
+                v-model="formValues.name"
+                class="control"
+                placeholder="Paquete de 12 sesiones"
+                :aria-describedby="describedBy"
+                :aria-invalid="invalid || undefined"
+                required
+                @blur="onFieldBlur('name')"
+                @input="onFieldInput('name')"
+              />
+            </FormField>
 
-        <FormField label="Alcance" v-slot="{ id }">
-          <select :id="id" :value="draftScope" class="control" @change="onScopeChange">
-            <option v-for="opt in scopeOptions" :key="opt.key" :value="opt.key">
-              {{ opt.label }}
-            </option>
-          </select>
-        </FormField>
+            <ChoiceGroup
+              type="radio"
+              name="plan-scope"
+              legend="Alcance"
+              :options="scopeChoices"
+              :model-value="draftScope"
+              @update:model-value="onScopeChange"
+            />
 
-        <FormField label="Servicio o programa" hint="Opcional: vincula el paquete al catálogo." v-slot="{ id }">
-          <select :id="id" v-model="formValues.serviceId" class="control">
-            <option value="">Sin servicio asociado</option>
-            <option v-for="opt in props.services" :key="opt.id" :value="opt.id">
-              {{ opt.name }}
-            </option>
-          </select>
-        </FormField>
+            <FormField label="Servicio o programa" hint="Opcional: vincula el paquete al catálogo." v-slot="{ id }">
+              <select :id="id" v-model="formValues.serviceId" class="control">
+                <option value="">Sin servicio asociado</option>
+                <option v-for="opt in props.services" :key="opt.id" :value="opt.id">
+                  {{ opt.name }}
+                </option>
+              </select>
+            </FormField>
+          </div>
+        </fieldset>
 
-        <FormField
-          label="Sesiones incluidas"
-          required
-          :error="formErrors.sessionsIncluded"
-          v-slot="{ id, describedBy, invalid }"
-        >
-          <input
-            :id="id"
-            v-model="formValues.sessionsIncluded"
-            class="control"
-            type="number"
-            min="1"
-            max="1000"
-            :aria-describedby="describedBy"
-            :aria-invalid="invalid || undefined"
-            required
-            @blur="onFieldBlur('sessionsIncluded')"
-            @input="onFieldInput('sessionsIncluded')"
-          />
-        </FormField>
+        <fieldset class="form-section">
+          <legend>Condiciones</legend>
+          <div class="form-grid">
+            <NumberField
+              v-model="formValues.sessionsIncluded"
+              label="Sesiones incluidas"
+              hint="Máximo 1000."
+              required
+              :error="formErrors.sessionsIncluded"
+              @blur="onFieldBlur('sessionsIncluded')"
+              @input="onFieldInput('sessionsIncluded')"
+            />
 
-        <FormField
-          label="Vigencia (días)"
-          hint="Entre 1 y 1095; cuenta desde el inicio de cada asignación."
-          required
-          :error="formErrors.validityDays"
-          v-slot="{ id, describedBy, invalid }"
-        >
-          <input
-            :id="id"
-            v-model="formValues.validityDays"
-            class="control"
-            type="number"
-            min="1"
-            max="1095"
-            :aria-describedby="describedBy"
-            :aria-invalid="invalid || undefined"
-            required
-            @blur="onFieldBlur('validityDays')"
-            @input="onFieldInput('validityDays')"
-          />
-        </FormField>
+            <NumberField
+              v-model="formValues.validityDays"
+              label="Vigencia"
+              hint="Entre 1 y 1095 días desde el inicio."
+              suffix="días"
+              required
+              :error="formErrors.validityDays"
+              @blur="onFieldBlur('validityDays')"
+              @input="onFieldInput('validityDays')"
+            />
 
-        <FormField
-          label="Cupo de beneficiarios"
-          hint="Individual: 1 persona. Grupal: mínimo 2."
-          required
-          :error="formErrors.maxMembers"
-          v-slot="{ id, describedBy, invalid }"
-        >
-          <input
-            :id="id"
-            v-model="formValues.maxMembers"
-            class="control"
-            type="number"
-            min="1"
-            max="50"
-            :aria-describedby="describedBy"
-            :aria-invalid="invalid || undefined"
-            required
-            @blur="onFieldBlur('maxMembers')"
-            @input="onFieldInput('maxMembers')"
-          />
-        </FormField>
+            <NumberField
+              v-model="formValues.maxMembers"
+              label="Cupo de beneficiarios"
+              hint="Individual: 1 persona. Grupal: mínimo 2."
+              suffix="pers."
+              required
+              :error="formErrors.maxMembers"
+              @blur="onFieldBlur('maxMembers')"
+              @input="onFieldInput('maxMembers')"
+            />
 
-        <CurrencyInput
-          v-model="priceCop"
-          label="Precio del paquete (COP)"
-          hint="Entero en pesos; $0 si es sin costo."
-          :error="priceError"
-        />
+            <CurrencyInput
+              v-model="priceCop"
+              label="Precio del paquete (COP)"
+              hint="Entero en pesos; $0 si es sin costo."
+              :error="priceError"
+            />
+          </div>
+        </fieldset>
 
-        <FormField
-          label="Descripción"
-          hint="Máximo 4000 caracteres."
-          class="form-grid__wide"
-          v-slot="{ id, describedBy }"
-        >
-          <textarea
-            :id="id"
-            v-model="formValues.description"
-            class="control control--area"
-            rows="3"
-            :aria-describedby="describedBy"
-            maxlength="4000"
-          ></textarea>
-        </FormField>
+        <fieldset class="form-section">
+          <legend>Detalles</legend>
+          <div class="form-grid">
+            <TextareaField
+              v-model="formValues.description"
+              label="Descripción"
+              hint="Máximo 4000 caracteres."
+              class="form-grid__wide"
+              :rows="3"
+              :maxlength="4000"
+            />
 
-        <label class="active-flag">
-          <input v-model="draftActive" type="checkbox" />
-          <span>Activo para nuevas asignaciones</span>
-        </label>
+            <SwitchField
+              v-model="draftActive"
+              label="Activo para nuevas asignaciones"
+              hint="Los paquetes inactivos no se ofrecen al asignar."
+              class="form-grid__wide"
+            />
+          </div>
+        </fieldset>
       </form>
 
       <template #footer>
@@ -676,11 +660,11 @@ async function save(): Promise<void> {
           Cancelar
         </button>
         <button
-          type="button"
+          type="submit"
+          form="plan-form"
           class="btn btn--primary"
           :aria-busy="submitting || undefined"
           :disabled="submitting"
-          @click="save"
         >
           {{ editingId === null ? 'Crear paquete' : 'Guardar cambios' }}
         </button>
@@ -739,28 +723,6 @@ async function save(): Promise<void> {
 
 .toolbar__create {
   flex: none;
-}
-
-.control {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.control:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.control--area {
-  min-height: 5rem;
-  resize: vertical;
 }
 
 /* -------------------------------- Botones -------------------------------- */
@@ -877,37 +839,5 @@ async function save(): Promise<void> {
   min-height: 2.25rem;
   padding: 0 0.75rem;
   font-size: var(--text-xs);
-}
-
-/* ------------------------------ Formulario ------------------------------ */
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: 1rem;
-}
-
-.form-grid__wide {
-  grid-column: 1 / -1;
-}
-
-.form-summary {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--color-border-danger);
-  border-radius: var(--radius-sm);
-  background: var(--color-feedback-danger-surface);
-  color: var(--color-feedback-danger-ink);
-  font-size: var(--text-sm);
-}
-
-.active-flag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 2.75rem;
-  font-size: var(--text-sm);
-  cursor: pointer;
 }
 </style>

@@ -34,6 +34,8 @@ import CurrencyInput from '../shared/CurrencyInput.vue';
 import DataTable from '../shared/DataTable.vue';
 import EmptyState from '../shared/EmptyState.vue';
 import FormField from '../shared/FormField.vue';
+import NumberField from '../shared/NumberField.vue';
+import TextareaField from '../shared/TextareaField.vue';
 import PaginationNav from '../shared/PaginationNav.vue';
 import StatusBadge from '../shared/StatusBadge.vue';
 import { Plus } from '../shared/svg';
@@ -1212,7 +1214,7 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
       :dismissible="!createForm.submitting.value"
       @update:open="closeCreate"
     >
-      <form class="form-grid" novalidate @submit.prevent="createAssignment">
+      <form id="assignment-create-form" class="form-stack" novalidate @submit.prevent="createAssignment">
         <div
           v-if="createForm.showSummary.value && createForm.submitError.value"
           class="form-summary"
@@ -1225,6 +1227,9 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
           Al asignar, este paquete quedará vinculado a la solicitud que estás revisando.
         </p>
 
+        <fieldset class="form-section">
+          <legend>Paquete y titular</legend>
+          <div class="form-grid">
         <FormField
           label="Paquete"
           required
@@ -1298,7 +1303,12 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
             </div>
           </div>
         </FormField>
+          </div>
+        </fieldset>
 
+        <fieldset class="form-section">
+          <legend>Beneficiarios</legend>
+          <div class="form-grid">
         <FormField
           label="Beneficiarios"
           class="form-grid__wide"
@@ -1369,7 +1379,12 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
             </button>
           </li>
         </ul>
+          </div>
+        </fieldset>
 
+        <fieldset class="form-section">
+          <legend>Condiciones</legend>
+          <div class="form-grid">
         <FormField
           label="Inicio"
           required
@@ -1407,25 +1422,15 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
           />
         </FormField>
 
-        <FormField
+        <NumberField
+          v-model="createForm.values.sessionsIncluded"
           label="Sesiones del paquete"
           hint="Vacío: usa las del catálogo. Ajuste a la medida."
+          suffix="ses."
           :error="createForm.errors.sessionsIncluded"
-          v-slot="{ id, describedBy, invalid }"
-        >
-          <input
-            :id="id"
-            v-model="createForm.values.sessionsIncluded"
-            class="control"
-            type="number"
-            min="1"
-            max="1000"
-            :aria-describedby="describedBy"
-            :aria-invalid="invalid || undefined"
-            @blur="createForm.onBlur('sessionsIncluded')"
-            @input="createForm.onInput('sessionsIncluded')"
-          />
-        </FormField>
+          @blur="createForm.onBlur('sessionsIncluded')"
+          @input="createForm.onInput('sessionsIncluded')"
+        />
 
         <CurrencyInput
           v-model="priceCop"
@@ -1434,25 +1439,19 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
           :error="priceError"
         />
 
-        <FormField
+        <TextareaField
+          v-model="createForm.values.notes"
           label="Notas"
           hint="Máximo 2000 caracteres."
           class="form-grid__wide"
+          :rows="3"
+          :maxlength="2000"
           :error="createForm.errors.notes"
-          v-slot="{ id, describedBy, invalid }"
-        >
-          <textarea
-            :id="id"
-            v-model="createForm.values.notes"
-            class="control control--area"
-            rows="3"
-            maxlength="2000"
-            :aria-describedby="describedBy"
-            :aria-invalid="invalid || undefined"
-            @blur="createForm.onBlur('notes')"
-            @input="createForm.onInput('notes')"
-          ></textarea>
-        </FormField>
+          @blur="createForm.onBlur('notes')"
+          @input="createForm.onInput('notes')"
+        />
+          </div>
+        </fieldset>
       </form>
 
       <template #footer>
@@ -1465,11 +1464,11 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
           Cancelar
         </button>
         <button
-          type="button"
+          type="submit"
+          form="assignment-create-form"
           class="btn btn--primary"
           :aria-busy="createForm.submitting.value || undefined"
           :disabled="createForm.submitting.value"
-          @click="createAssignment"
         >
           Asignar paquete
         </button>
@@ -1517,7 +1516,7 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
           Vence: {{ formatBogotaDateOnly(detail.expiresOn) }}
         </p>
 
-        <form class="form-grid" novalidate @submit.prevent="saveDetail">
+        <form id="assignment-detail-form" class="form-grid" novalidate @submit.prevent="saveDetail">
           <div
             v-if="detailForm.showSummary.value && detailForm.submitError.value"
             class="form-summary"
@@ -1545,26 +1544,18 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
             />
           </FormField>
 
-          <FormField
+          <TextareaField
+            v-model="detailForm.values.notes"
             label="Notas"
             hint="Máximo 2000 caracteres."
             class="form-grid__wide"
+            :rows="3"
+            :maxlength="2000"
+            :disabled="detail.status === 'cancelled'"
             :error="detailForm.errors.notes"
-            v-slot="{ id, describedBy, invalid }"
-          >
-            <textarea
-              :id="id"
-              v-model="detailForm.values.notes"
-              class="control control--area"
-              rows="3"
-              maxlength="2000"
-              :disabled="detail.status === 'cancelled'"
-              :aria-describedby="describedBy"
-              :aria-invalid="invalid || undefined"
-              @blur="detailForm.onBlur('notes')"
-              @input="detailForm.onInput('notes')"
-            ></textarea>
-          </FormField>
+            @blur="detailForm.onBlur('notes')"
+            @input="detailForm.onInput('notes')"
+          />
         </form>
 
         <section class="members" aria-labelledby="detail-members">
@@ -1679,11 +1670,11 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
         </button>
         <button type="button" class="btn btn--ghost" @click="closeDetail">Cerrar</button>
         <button
-          type="button"
+          type="submit"
+          form="assignment-detail-form"
           class="btn btn--primary"
           :aria-busy="detailForm.submitting.value || undefined"
           :disabled="detailForm.submitting.value"
-          @click="saveDetail"
         >
           Guardar cambios
         </button>
@@ -1800,28 +1791,6 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
   border-color: var(--color-action-primary);
   background: var(--color-bg-selected);
   color: var(--color-text-primary);
-}
-
-.control {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.control:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.control--area {
-  min-height: 5rem;
-  resize: vertical;
 }
 
 /* -------------------------------- Botones -------------------------------- */
@@ -1947,33 +1916,6 @@ const detailExpiryError = computed(() => detailForm.errors.expiresOn ?? null);
 }
 
 /* ------------------------------ Diálogos -------------------------------- */
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: 1rem;
-}
-
-.form-grid__wide {
-  grid-column: 1 / -1;
-}
-
-.form-hint {
-  margin: -0.5rem 0 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-}
-
-.form-summary {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--color-border-danger);
-  border-radius: var(--radius-sm);
-  background: var(--color-feedback-danger-surface);
-  color: var(--color-feedback-danger-ink);
-  font-size: var(--text-sm);
-}
 
 /* Aviso del flujo desde /admin/solicitudes (1C.5-B2). */
 .flow-notice {

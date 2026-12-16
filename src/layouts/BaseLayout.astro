@@ -6,6 +6,8 @@ import '@fontsource-variable/plus-jakarta-sans/wght.css';
 import '../styles/global.css';
 import Footer from '../components/layout/Footer.astro';
 import Header from '../components/layout/Header.astro';
+import ThemeBoot from '../components/ui/ThemeBoot.astro';
+import ThemeToggleScript from '../components/ui/ThemeToggleScript.astro';
 import { heroMedia } from '../data/media';
 import { siteConfig } from '../data/site';
 
@@ -15,6 +17,8 @@ interface Props {
   noindex?: boolean;
   headerVariant?: 'overlay' | 'solid';
   showThemeToggle?: boolean;
+  /** Incluye la alternancia de tema (páginas sin script propio, p. ej. /acceso y /403). */
+  themeToggleScript?: boolean;
   image?: string;
   imageAlt?: string;
 }
@@ -25,6 +29,7 @@ const {
   noindex = false,
   headerVariant = 'solid',
   showThemeToggle = false,
+  themeToggleScript = false,
   image,
   imageAlt = siteConfig.ogImageAlt,
 } = Astro.props;
@@ -51,17 +56,7 @@ const ogLocale = siteConfig.locale.replace('-', '_');
 <!doctype html>
 <html lang="es">
   <head>
-    <script is:inline id="vc-theme-boot">
-      try {
-        const theme = localStorage.getItem('vc-theme');
-        if (theme === 'light' || theme === 'dark') {
-          document.documentElement.classList.add(theme);
-          document.documentElement.style.colorScheme = theme;
-        }
-      } catch {
-        /* Almacenamiento bloqueado: se usa el tema del sistema. */
-      }
-    </script>
+    <ThemeBoot />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
@@ -111,5 +106,6 @@ const ogLocale = siteConfig.locale.replace('-', '_');
     </main>
 
     <Footer />
+    {themeToggleScript && <ThemeToggleScript />}
   </body>
 </html>

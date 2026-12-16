@@ -19,6 +19,8 @@ import DataTable from '../shared/DataTable.vue';
 import DateTimeField from '../shared/DateTimeField.vue';
 import EmptyState from '../shared/EmptyState.vue';
 import FormField from '../shared/FormField.vue';
+import NumberField from '../shared/NumberField.vue';
+import TextareaField from '../shared/TextareaField.vue';
 import StatusBadge from '../shared/StatusBadge.vue';
 import { Plus } from '../shared/svg';
 import type { DataTableColumn } from '../shared/types';
@@ -414,7 +416,7 @@ async function requestCancel(row: ServiceSessionDto): Promise<void> {
       :dismissible="!submitting"
       @update:open="closeDialog"
     >
-      <form class="form-grid" novalidate @submit.prevent="save">
+      <form id="session-form" class="form-grid" novalidate @submit.prevent="save">
         <div v-if="showSummary && submitError" class="form-summary" role="alert">
           {{ submitError }}
         </div>
@@ -435,24 +437,15 @@ async function requestCancel(row: ServiceSessionDto): Promise<void> {
           @update:model-value="onEndsAtChange"
         />
 
-        <FormField
+        <NumberField
+          v-model="formValues.capacityOverride"
           label="Aforo de la sesión"
           hint="Cubre el del servicio; vacío para usarlo."
+          suffix="pers."
           :error="formErrors.capacityOverride"
-          v-slot="{ id, describedBy, invalid }"
-        >
-          <input
-            :id="id"
-            v-model="formValues.capacityOverride"
-            class="control"
-            type="number"
-            min="1"
-            :aria-describedby="describedBy"
-            :aria-invalid="invalid || undefined"
-            @blur="onFieldBlur('capacityOverride')"
-            @input="onFieldInput('capacityOverride')"
-          />
-        </FormField>
+          @blur="onFieldBlur('capacityOverride')"
+          @input="onFieldInput('capacityOverride')"
+        />
 
         <FormField label="Espacio" hint="Opcional; valida el solape al guardar." v-slot="{ id }">
           <select :id="id" v-model="formValues.spaceId" class="control">
@@ -461,21 +454,14 @@ async function requestCancel(row: ServiceSessionDto): Promise<void> {
           </select>
         </FormField>
 
-        <FormField
+        <TextareaField
+          v-model="formValues.notes"
           label="Notas"
           hint="Opcional. Hasta 2000 caracteres."
           class="form-grid__wide"
-          v-slot="{ id, describedBy }"
-        >
-          <textarea
-            :id="id"
-            v-model="formValues.notes"
-            class="control control--area"
-            rows="3"
-            :aria-describedby="describedBy"
-            maxlength="2000"
-          ></textarea>
-        </FormField>
+          :rows="3"
+          :maxlength="2000"
+        />
       </form>
 
       <template #footer>
@@ -483,11 +469,11 @@ async function requestCancel(row: ServiceSessionDto): Promise<void> {
           Cancelar
         </button>
         <button
-          type="button"
+          type="submit"
+          form="session-form"
           class="btn btn--primary"
           :aria-busy="submitting || undefined"
           :disabled="submitting"
-          @click="save"
         >
           {{ editingSessionId === null ? 'Programar' : 'Guardar cambios' }}
         </button>
@@ -558,30 +544,6 @@ async function requestCancel(row: ServiceSessionDto): Promise<void> {
 
 .picker {
   min-width: 14rem;
-}
-
-/* -------------------------------- Controles ----------------------------- */
-
-.control {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.control:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.control--area {
-  min-height: 5rem;
-  resize: vertical;
 }
 
 .btn {
@@ -679,28 +641,5 @@ async function requestCancel(row: ServiceSessionDto): Promise<void> {
 
 .load-error p {
   margin: 0;
-}
-
-/* ------------------------------ Formulario ------------------------------ */
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: 1rem;
-}
-
-.form-grid__wide {
-  grid-column: 1 / -1;
-}
-
-.form-summary {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--color-border-danger);
-  border-radius: var(--radius-sm);
-  background: var(--color-feedback-danger-surface);
-  color: var(--color-feedback-danger-ink);
-  font-size: var(--text-sm);
 }
 </style>

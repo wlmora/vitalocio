@@ -32,6 +32,8 @@ import DataTable from '../shared/DataTable.vue';
 import DateTimeField from '../shared/DateTimeField.vue';
 import EmptyState from '../shared/EmptyState.vue';
 import FormField from '../shared/FormField.vue';
+import NumberField from '../shared/NumberField.vue';
+import TextareaField from '../shared/TextareaField.vue';
 import PaginationNav from '../shared/PaginationNav.vue';
 import StatusBadge from '../shared/StatusBadge.vue';
 import ToastRegion from '../shared/ToastRegion.vue';
@@ -682,11 +684,14 @@ async function checkAvailability(): Promise<void> {
       :dismissible="!submitting"
       @update:open="closeDialog"
     >
-      <form class="form-grid" novalidate @submit.prevent="save">
+      <form id="space-form" class="form-stack" novalidate @submit.prevent="save">
         <div v-if="showSummary && submitError" class="form-summary" role="alert">
           {{ submitError }}
         </div>
 
+        <fieldset class="form-section">
+          <legend>Identificación</legend>
+          <div class="form-grid">
         <FormField
           label="Nombre"
           required
@@ -739,94 +744,79 @@ async function checkAvailability(): Promise<void> {
             </option>
           </select>
         </FormField>
+          </div>
+        </fieldset>
 
-        <FormField
-          label="Aforo"
-          hint="Capacidad máxima; vacío sin aforo fijo."
-          :error="formErrors.capacity"
-          v-slot="{ id, describedBy, invalid }"
-        >
-          <input
-            :id="id"
-            v-model="formValues.capacity"
-            class="control"
-            type="number"
-            min="1"
-            :aria-describedby="describedBy"
-            :aria-invalid="invalid || undefined"
-            @blur="onFieldBlur('capacity')"
-            @input="onFieldInput('capacity')"
-          />
-        </FormField>
+        <fieldset class="form-section">
+          <legend>Operación y tarifas</legend>
+          <div class="form-grid">
+            <NumberField
+              v-model="formValues.capacity"
+              label="Aforo"
+              hint="Capacidad máxima; vacío sin aforo fijo."
+              suffix="pers."
+              :error="formErrors.capacity"
+              @blur="onFieldBlur('capacity')"
+              @input="onFieldInput('capacity')"
+            />
 
-        <FormField
-          label="Duración mínima (minutos)"
-          hint="Entre 15 y 1440."
-          required
-          :error="formErrors.minBookingMinutes"
-          v-slot="{ id, describedBy, invalid }"
-        >
-          <input
-            :id="id"
-            v-model="formValues.minBookingMinutes"
-            class="control"
-            type="number"
-            min="15"
-            max="1440"
-            :aria-describedby="describedBy"
-            :aria-invalid="invalid || undefined"
-            required
-            @blur="onFieldBlur('minBookingMinutes')"
-            @input="onFieldInput('minBookingMinutes')"
-          />
-        </FormField>
+            <NumberField
+              v-model="formValues.minBookingMinutes"
+              label="Duración mínima"
+              hint="Entre 15 y 1440 minutos."
+              suffix="min"
+              required
+              :error="formErrors.minBookingMinutes"
+              @blur="onFieldBlur('minBookingMinutes')"
+              @input="onFieldInput('minBookingMinutes')"
+            />
 
-        <CurrencyInput
-          v-model="pricePerHour"
-          label="Tarifa por hora (COP)"
-          hint="Vacío si aún no tienes tarifa por hora."
-        />
+            <CurrencyInput
+              v-model="pricePerHour"
+              label="Tarifa por hora (COP)"
+              hint="Vacío si aún no tienes tarifa por hora."
+            />
 
-        <CurrencyInput
-          v-model="pricePerDay"
-          label="Tarifa por día (COP)"
-          hint="Vacío si aún no tienes tarifa por día."
-        />
+            <CurrencyInput
+              v-model="pricePerDay"
+              label="Tarifa por día (COP)"
+              hint="Vacío si aún no tienes tarifa por día."
+            />
+          </div>
+        </fieldset>
 
-        <FormField
-          label="Descripción"
-          hint="Máximo 4000 caracteres."
-          class="form-grid__wide"
-          v-slot="{ id, describedBy }"
-        >
-          <textarea
-            :id="id"
-            v-model="formValues.description"
-            class="control control--area"
-            rows="3"
-            :aria-describedby="describedBy"
-            maxlength="4000"
-          ></textarea>
-        </FormField>
+        <fieldset class="form-section">
+          <legend>Detalles</legend>
+          <div class="form-grid">
+            <TextareaField
+              v-model="formValues.description"
+              label="Descripción"
+              hint="Máximo 4000 caracteres."
+              class="form-grid__wide"
+              :rows="3"
+              :maxlength="4000"
+            />
 
-        <FormField
-          label="Amenidades"
-          hint="Separadas por comas; máximo 40."
-          :error="formErrors.amenities"
-          class="form-grid__wide"
-          v-slot="{ id, describedBy, invalid }"
-        >
-          <input
-            :id="id"
-            v-model="formValues.amenities"
-            class="control"
-            placeholder="wifi, proyector, parqueadero"
-            :aria-describedby="describedBy"
-            :aria-invalid="invalid || undefined"
-            @blur="onFieldBlur('amenities')"
-            @input="onFieldInput('amenities')"
-          />
-        </FormField>
+            <FormField
+              label="Amenidades"
+              hint="Separadas por comas; máximo 40."
+              :error="formErrors.amenities"
+              class="form-grid__wide"
+              v-slot="{ id, describedBy, invalid }"
+            >
+              <input
+                :id="id"
+                v-model="formValues.amenities"
+                class="control"
+                placeholder="wifi, proyector, parqueadero"
+                :aria-describedby="describedBy"
+                :aria-invalid="invalid || undefined"
+                @blur="onFieldBlur('amenities')"
+                @input="onFieldInput('amenities')"
+              />
+            </FormField>
+          </div>
+        </fieldset>
       </form>
 
       <template #footer>
@@ -834,11 +824,11 @@ async function checkAvailability(): Promise<void> {
           Cancelar
         </button>
         <button
-          type="button"
+          type="submit"
+          form="space-form"
           class="btn btn--primary"
           :aria-busy="submitting || undefined"
           :disabled="submitting"
-          @click="save"
         >
           {{ editingId === null ? 'Crear espacio' : 'Guardar cambios' }}
         </button>
@@ -897,28 +887,6 @@ async function checkAvailability(): Promise<void> {
 
 .toolbar__create {
   flex: none;
-}
-
-.control {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.control:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.control--area {
-  min-height: 5rem;
-  resize: vertical;
 }
 
 /* -------------------------------- Botones -------------------------------- */
@@ -1133,28 +1101,5 @@ async function checkAvailability(): Promise<void> {
 
 .avail-arrow {
   color: var(--color-text-muted);
-}
-
-/* ------------------------------ Formulario ------------------------------ */
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: 1rem;
-}
-
-.form-grid__wide {
-  grid-column: 1 / -1;
-}
-
-.form-summary {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--color-border-danger);
-  border-radius: var(--radius-sm);
-  background: var(--color-feedback-danger-surface);
-  color: var(--color-feedback-danger-ink);
-  font-size: var(--text-sm);
 }
 </style>

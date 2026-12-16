@@ -194,19 +194,19 @@ function onDialogUpdate(open: boolean): void {
 <template>
   <div class="spaces-portal">
     <div class="controls">
-      <div class="control">
-        <label class="control__label" for="space-date">Fecha</label>
+      <div class="acceso-field">
+        <label class="acceso-field__label" for="space-date">Fecha</label>
         <input
           id="space-date"
           v-model="date"
-          class="control__input"
+          class="control"
           type="date"
           :min="today"
         />
       </div>
-      <div class="control">
-        <label class="control__label" for="space-select">Espacio</label>
-        <select id="space-select" v-model="spaceId" class="control__input">
+      <div class="acceso-field">
+        <label class="acceso-field__label" for="space-select">Espacio</label>
+        <select id="space-select" v-model="spaceId" class="control">
           <option v-for="option in spaces" :key="option.id" :value="option.id">
             {{ option.name }}
           </option>
@@ -295,34 +295,6 @@ function onDialogUpdate(open: boolean): void {
   display: grid;
   gap: 0.75rem;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-}
-
-.control {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.control__label {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-
-.control__input {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.control__input:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
 }
 
 .note {

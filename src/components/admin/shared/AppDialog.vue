@@ -141,23 +141,26 @@ onMounted(() => {
 <style scoped>
 .app-dialog {
   /* El `<dialog>` trae padding por UA: el diseño vive en el panel. */
+  max-height: min(92dvh, 54rem);
   padding: 0;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background: var(--color-bg-surface);
   color: var(--color-text-primary);
   box-shadow: var(--shadow-soft);
-  width: min(92vw, 34rem);
+  width: min(92vw, 38rem);
   max-width: none;
   margin: auto;
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 .app-dialog--sm {
-  width: min(92vw, 26rem);
+  width: min(92vw, 28rem);
 }
 
 .app-dialog--lg {
-  width: min(96vw, 46rem);
+  width: min(96vw, 52rem);
 }
 
 .app-dialog::backdrop {
@@ -185,17 +188,26 @@ onMounted(() => {
   }
 }
 
+@media (max-width: 32rem) {
+  .app-dialog {
+    width: calc(100vw - 1.25rem);
+    max-height: calc(100dvh - 1.25rem);
+  }
+}
+
 .app-dialog__panel {
-  display: grid;
-  gap: 1rem;
-  padding: clamp(1.25rem, 4vw, 1.75rem);
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
 }
 
 .app-dialog__head {
   display: flex;
+  flex: none;
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
+  padding: clamp(1.125rem, 3.5vw, 1.5rem) clamp(1.125rem, 4vw, 1.75rem) 0.75rem;
 }
 
 .app-dialog__title {
@@ -236,20 +248,31 @@ onMounted(() => {
 }
 
 .app-dialog__desc {
+  flex: none;
   margin: 0;
+  padding: 0 clamp(1.125rem, 4vw, 1.75rem) 0.75rem;
   color: var(--color-text-secondary);
   font-size: var(--text-sm);
 }
 
 .app-dialog__body {
   display: grid;
+  flex: 1 1 auto;
   gap: 1rem;
+  min-height: 0;
+  padding: 0.25rem clamp(1.125rem, 4vw, 1.75rem) 1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .app-dialog__foot {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.75rem;
+  padding: 1rem clamp(1.125rem, 4vw, 1.75rem) clamp(1.125rem, 3.5vw, 1.5rem);
+  border-block-start: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
 }
 </style>

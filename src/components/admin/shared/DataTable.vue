@@ -117,10 +117,14 @@ function cellText(column: DataTableColumn<T>, row: T): string {
   top: 0;
   z-index: 1;
   padding: 0.625rem 1rem;
+  border-block-end: 1px solid var(--color-border-subtle);
   background: var(--color-bg-elevated);
   color: var(--color-text-secondary);
-  font-weight: 600;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.02em;
   text-align: start;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -134,10 +138,27 @@ function cellText(column: DataTableColumn<T>, row: T): string {
   border-top: 1px solid var(--color-border-subtle);
   color: var(--color-text-primary);
   vertical-align: middle;
+  transition: background-color 160ms var(--ease-organic);
 }
 
-.dt__body tr:hover td {
+.dt__body tr:first-child td {
+  border-top: 0;
+}
+
+.dt__body tr:hover td,
+.dt__body tr:focus-within td {
   background: var(--color-bg-hover);
+}
+
+.dt__body tr:focus-within td {
+  box-shadow: inset 0 1px 0 var(--color-border-strong), inset 0 -1px 0 var(--color-border-strong);
+}
+
+.dt__body tr:focus-within td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--color-brand-cyan),
+    inset 0 1px 0 var(--color-border-strong),
+    inset 0 -1px 0 var(--color-border-strong);
 }
 
 .dt__empty {
@@ -174,6 +195,10 @@ function cellText(column: DataTableColumn<T>, row: T): string {
     border-top: 1px solid var(--color-border-subtle);
   }
 
+  .dt__body tr {
+    transition: background-color 160ms var(--ease-organic);
+  }
+
   .dt__body tr:first-child {
     border-top: 0;
   }
@@ -186,6 +211,24 @@ function cellText(column: DataTableColumn<T>, row: T): string {
     padding: 0.375rem 0;
     border-top: 0;
     text-align: start;
+  }
+
+  .dt__body tr:hover td,
+  .dt__body tr:focus-within td {
+    background: transparent;
+  }
+
+  .dt__body tr:hover,
+  .dt__body tr:focus-within {
+    background: var(--color-bg-hover);
+  }
+
+  .dt__body tr:focus-within td {
+    box-shadow: none;
+  }
+
+  .dt__body tr:focus-within td:first-child {
+    box-shadow: inset 3px 0 0 var(--color-brand-cyan);
   }
 
   .dt__body td::before {
@@ -206,6 +249,12 @@ function cellText(column: DataTableColumn<T>, row: T): string {
 
   .dt__empty::before {
     content: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dt__body td,
+  .dt__body tr {
+    transition-duration: 0.01ms;
   }
 }
 </style>

@@ -27,6 +27,9 @@ import CurrencyInput from '../shared/CurrencyInput.vue';
 import DataTable from '../shared/DataTable.vue';
 import EmptyState from '../shared/EmptyState.vue';
 import FormField from '../shared/FormField.vue';
+import NumberField from '../shared/NumberField.vue';
+import SwitchField from '../shared/SwitchField.vue';
+import TextareaField from '../shared/TextareaField.vue';
 import PaginationNav from '../shared/PaginationNav.vue';
 import StatusBadge from '../shared/StatusBadge.vue';
 import ToastRegion from '../shared/ToastRegion.vue';
@@ -551,11 +554,14 @@ async function save(): Promise<void> {
       :dismissible="!submitting"
       @update:open="closeDialog"
     >
-      <form class="form-grid" novalidate @submit.prevent="save">
+      <form id="service-form" class="form-stack" novalidate @submit.prevent="save">
         <div v-if="showSummary && submitError" class="form-summary" role="alert">
           {{ submitError }}
         </div>
 
+        <fieldset class="form-section">
+          <legend>Identificación</legend>
+          <div class="form-grid">
         <FormField label="Título" required :error="formErrors.title" v-slot="{ id, describedBy, invalid }">
           <input
             :id="id"
@@ -604,7 +610,7 @@ async function save(): Promise<void> {
           </select>
         </FormField>
 
-        <FormField label="Resumen" hint="Máximo 400 caracteres." v-slot="{ id, describedBy }">
+        <FormField label="Resumen" hint="Máximo 400 caracteres." class="form-grid__wide" v-slot="{ id, describedBy }">
           <input
             :id="id"
             v-model="formValues.summary"
@@ -613,101 +619,89 @@ async function save(): Promise<void> {
             maxlength="400"
           />
         </FormField>
+          </div>
+        </fieldset>
 
-        <FormField
-          label="Duración (minutos)"
-          hint="Entre 15 y 1440; vacío si aplica."
-          :error="formErrors.durationMinutes"
-          v-slot="{ id, describedBy, invalid }"
-        >
-          <input
-            :id="id"
-            v-model="formValues.durationMinutes"
-            class="control"
-            type="number"
-            min="15"
-            max="1440"
-            :aria-describedby="describedBy"
-            :aria-invalid="invalid || undefined"
-            @blur="onFieldBlur('durationMinutes')"
-            @input="onFieldInput('durationMinutes')"
-          />
-        </FormField>
+        <fieldset class="form-section">
+          <legend>Operación y valor</legend>
+          <div class="form-grid">
+            <NumberField
+              v-model="formValues.durationMinutes"
+              label="Duración"
+              hint="Entre 15 y 1440; vacío si aplica."
+              suffix="min"
+              :error="formErrors.durationMinutes"
+              @blur="onFieldBlur('durationMinutes')"
+              @input="onFieldInput('durationMinutes')"
+            />
 
-        <FormField
-          label="Aforo"
-          hint="Cupo por sesión; vacío sin cupo fijo."
-          :error="formErrors.capacity"
-          v-slot="{ id, describedBy, invalid }"
-        >
-          <input
-            :id="id"
-            v-model="formValues.capacity"
-            class="control"
-            type="number"
-            min="1"
-            :aria-describedby="describedBy"
-            :aria-invalid="invalid || undefined"
-            @blur="onFieldBlur('capacity')"
-            @input="onFieldInput('capacity')"
-          />
-        </FormField>
+            <NumberField
+              v-model="formValues.capacity"
+              label="Aforo"
+              hint="Cupo por sesión; vacío sin cupo fijo."
+              suffix="pers."
+              :error="formErrors.capacity"
+              @blur="onFieldBlur('capacity')"
+              @input="onFieldInput('capacity')"
+            />
 
-        <CurrencyInput v-model="price" label="Valor (COP)" :error="priceError" required />
+            <CurrencyInput v-model="price" label="Valor (COP)" :error="priceError" required />
 
-        <FormField label="Aliado anfitrión" hint="Opcional; debe ser anfitrión activo." v-slot="{ id }">
-          <select :id="id" v-model="hostId" class="control">
-            <option value="">Sin aliado</option>
-            <option v-for="opt in hosts" :key="opt.id" :value="opt.id">{{ opt.name }}</option>
-          </select>
-        </FormField>
+            <FormField label="Aliado anfitrión" hint="Opcional; debe ser anfitrión activo." v-slot="{ id }">
+              <select :id="id" v-model="hostId" class="control">
+                <option value="">Sin aliado</option>
+                <option v-for="opt in hosts" :key="opt.id" :value="opt.id">{{ opt.name }}</option>
+              </select>
+            </FormField>
 
-        <FormField label="Espacio" hint="Opcional; espacio por defecto." v-slot="{ id }">
-          <select :id="id" v-model="spaceId" class="control">
-            <option value="">Sin espacio</option>
-            <option v-for="opt in spaces" :key="opt.id" :value="opt.id">{{ opt.name }}</option>
-          </select>
-        </FormField>
+            <FormField label="Espacio" hint="Opcional; espacio por defecto." v-slot="{ id }">
+              <select :id="id" v-model="spaceId" class="control">
+                <option value="">Sin espacio</option>
+                <option v-for="opt in spaces" :key="opt.id" :value="opt.id">{{ opt.name }}</option>
+              </select>
+            </FormField>
+          </div>
+        </fieldset>
 
-        <FormField
-          label="Descripción"
-          hint="Máximo 8000 caracteres."
-          class="form-grid__wide"
-          v-slot="{ id, describedBy }"
-        >
-          <textarea
-            :id="id"
-            v-model="formValues.description"
-            class="control control--area"
-            rows="4"
-            :aria-describedby="describedBy"
-            maxlength="8000"
-          ></textarea>
-        </FormField>
+        <fieldset class="form-section">
+          <legend>Detalles</legend>
+          <div class="form-grid">
+            <TextareaField
+              v-model="formValues.description"
+              label="Descripción"
+              hint="Máximo 8000 caracteres."
+              class="form-grid__wide"
+              :rows="4"
+              :maxlength="8000"
+            />
 
-        <FormField
-          label="Etiquetas"
-          hint="Separadas por comas; máximo 20."
-          :error="formErrors.tags"
-          class="form-grid__wide"
-          v-slot="{ id, describedBy, invalid }"
-        >
-          <input
-            :id="id"
-            v-model="formValues.tags"
-            class="control"
-            placeholder="niños, familia, aire libre"
-            :aria-describedby="describedBy"
-            :aria-invalid="invalid || undefined"
-            @blur="onFieldBlur('tags')"
-            @input="onFieldInput('tags')"
-          />
-        </FormField>
+            <FormField
+              label="Etiquetas"
+              hint="Separadas por comas; máximo 20."
+              :error="formErrors.tags"
+              class="form-grid__wide"
+              v-slot="{ id, describedBy, invalid }"
+            >
+              <input
+                :id="id"
+                v-model="formValues.tags"
+                class="control"
+                placeholder="niños, familia, aire libre"
+                :aria-describedby="describedBy"
+                :aria-invalid="invalid || undefined"
+                @blur="onFieldBlur('tags')"
+                @input="onFieldInput('tags')"
+              />
+            </FormField>
 
-        <label class="check-option">
-          <input v-model="planEligible" type="checkbox" />
-          <span>Apto para planes prepagados</span>
-        </label>
+            <SwitchField
+              v-model="planEligible"
+              label="Apto para planes prepagados"
+              hint="Aparece como servicio elegible al asignar paquetes."
+              class="form-grid__wide"
+            />
+          </div>
+        </fieldset>
       </form>
 
       <template #footer>
@@ -720,11 +714,11 @@ async function save(): Promise<void> {
           Cancelar
         </button>
         <button
-          type="button"
+          type="submit"
+          form="service-form"
           class="btn btn--primary"
           :aria-busy="submitting || undefined"
           :disabled="submitting"
-          @click="save"
         >
           {{ editingId === null ? 'Crear servicio' : 'Guardar cambios' }}
         </button>
@@ -783,28 +777,6 @@ async function save(): Promise<void> {
 
 .toolbar__create {
   flex: none;
-}
-
-.control {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.control:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.control--area {
-  min-height: 5rem;
-  resize: vertical;
 }
 
 /* -------------------------------- Botones -------------------------------- */
@@ -933,43 +905,5 @@ async function save(): Promise<void> {
   min-height: 2.25rem;
   padding: 0 0.75rem;
   font-size: var(--text-xs);
-}
-
-/* ------------------------------ Formulario ------------------------------ */
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: 1rem;
-}
-
-.form-grid__wide {
-  grid-column: 1 / -1;
-}
-
-.form-summary {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--color-border-danger);
-  border-radius: var(--radius-sm);
-  background: var(--color-feedback-danger-surface);
-  color: var(--color-feedback-danger-ink);
-  font-size: var(--text-sm);
-}
-
-.check-option {
-  grid-column: 1 / -1;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-height: 2.75rem;
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
-.check-option:has(input:focus-visible) {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
 }
 </style>

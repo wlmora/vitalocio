@@ -24,6 +24,7 @@ import AppDialog from '../shared/AppDialog.vue';
 import DataTable from '../shared/DataTable.vue';
 import EmptyState from '../shared/EmptyState.vue';
 import FormField from '../shared/FormField.vue';
+import TextareaField from '../shared/TextareaField.vue';
 import PaginationNav from '../shared/PaginationNav.vue';
 import StatusBadge from '../shared/StatusBadge.vue';
 import ToastRegion from '../shared/ToastRegion.vue';
@@ -446,7 +447,7 @@ async function saveReview(): Promise<void> {
           {{ active.notes ?? 'Sin notas de la persona solicitante.' }}
         </p>
 
-        <form class="form-grid" novalidate @submit.prevent="saveReview">
+        <form id="intent-review-form" class="form-grid" novalidate @submit.prevent="saveReview">
           <div
             v-if="reviewForm.showSummary.value && reviewForm.submitError.value"
             class="form-summary"
@@ -497,25 +498,17 @@ async function saveReview(): Promise<void> {
             </select>
           </FormField>
 
-          <FormField
+          <TextareaField
+            v-model="reviewForm.values.adminNotes"
             label="Notas internas"
             hint="Solo las ve el equipo. Máximo 2000 caracteres."
             class="form-grid__wide"
+            :rows="3"
+            :maxlength="2000"
             :error="reviewForm.errors.adminNotes"
-            v-slot="{ id, describedBy, invalid }"
-          >
-            <textarea
-              :id="id"
-              v-model="reviewForm.values.adminNotes"
-              class="control control--area"
-              rows="3"
-              maxlength="2000"
-              :aria-describedby="describedBy"
-              :aria-invalid="invalid || undefined"
-              @blur="reviewForm.onBlur('adminNotes')"
-              @input="reviewForm.onInput('adminNotes')"
-            ></textarea>
-          </FormField>
+            @blur="reviewForm.onBlur('adminNotes')"
+            @input="reviewForm.onInput('adminNotes')"
+          />
         </form>
 
         <p class="assign-hint">
@@ -535,11 +528,11 @@ async function saveReview(): Promise<void> {
           Cancelar
         </button>
         <button
-          type="button"
+          type="submit"
+          form="intent-review-form"
           class="btn btn--primary"
           :aria-busy="reviewForm.submitting.value || undefined"
           :disabled="reviewForm.submitting.value"
-          @click="saveReview"
         >
           Guardar cambios
         </button>
@@ -572,28 +565,6 @@ async function saveReview(): Promise<void> {
 .filters__actions {
   display: flex;
   gap: 0.5rem;
-}
-
-.control {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.control:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.control--area {
-  min-height: 5.5rem;
-  resize: vertical;
 }
 
 /* -------------------------------- Botones -------------------------------- */
@@ -764,27 +735,6 @@ async function saveReview(): Promise<void> {
 .request-note__label {
   color: var(--color-text-primary);
   font-weight: 600;
-}
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: 1rem;
-}
-
-.form-grid__wide {
-  grid-column: 1 / -1;
-}
-
-.form-summary {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--color-border-danger);
-  border-radius: var(--radius-sm);
-  background: var(--color-feedback-danger-surface);
-  color: var(--color-feedback-danger-ink);
-  font-size: var(--text-sm);
 }
 
 .assign-hint {

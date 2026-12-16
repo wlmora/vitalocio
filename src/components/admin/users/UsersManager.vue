@@ -26,6 +26,7 @@ import AppDialog from '../shared/AppDialog.vue';
 import ConfirmDialog from '../shared/ConfirmDialog.vue';
 import DataTable from '../shared/DataTable.vue';
 import EmptyState from '../shared/EmptyState.vue';
+import ChoiceGroup from '../shared/ChoiceGroup.vue';
 import FormField from '../shared/FormField.vue';
 import PaginationNav from '../shared/PaginationNav.vue';
 import StatusBadge from '../shared/StatusBadge.vue';
@@ -74,6 +75,7 @@ const categoryOptions = (Object.keys(USER_CATEGORY_LABELS) as UserCategory[]).ma
   key,
   label: USER_CATEGORY_LABELS[key],
 }));
+const categoryChoices = categoryOptions.map((opt) => ({ value: opt.key, label: opt.label }));
 
 const columns: DataTableColumn<UserProfileDto>[] = [
   { key: 'name', label: 'Nombre', value: (row) => `${row.firstName} ${row.lastName}` },
@@ -232,10 +234,11 @@ const documentTypeOptions = (Object.keys(DOCUMENT_TYPE_LABELS) as DocumentType[]
 const newCategories = ref<UserCategory[]>(['member']);
 const categoriesError = ref<string | null>(null);
 
-function toggleCategory(category: UserCategory): void {
-  const index = newCategories.value.indexOf(category);
-  if (index >= 0) newCategories.value.splice(index, 1);
-  else newCategories.value.push(category);
+function onCategoriesChange(value: string | string[]): void {
+  const next = Array.isArray(value) ? value : [value];
+  newCategories.value = next.filter((item): item is UserCategory =>
+    (Object.keys(USER_CATEGORY_LABELS) as UserCategory[]).includes(item as UserCategory),
+  );
   if (newCategories.value.length > 0) categoriesError.value = null;
 }
 
@@ -465,7 +468,7 @@ async function createProfile(): Promise<void> {
       :dismissible="!creating"
       @update:open="closeCreateDialog"
     >
-      <form class="form-grid" novalidate @submit.prevent="createProfile">
+      <form id="user-create-form" class="form-stack" novalidate @submit.prevent="createProfile">
         <p
           v-if="createShowSummary && createSubmitError"
           class="form-summary"
@@ -474,6 +477,9 @@ async function createProfile(): Promise<void> {
           {{ createSubmitError }}
         </p>
 
+        <fieldset class="form-section">
+          <legend>Datos personales y contacto</legend>
+          <div class="form-grid">
         <FormField label="Nombre" required :error="createErrors.firstName" v-slot="{ id, describedBy, invalid }">
           <input
             :id="id"
@@ -535,7 +541,12 @@ async function createProfile(): Promise<void> {
             @input="onCreateInput('phone')"
           />
         </FormField>
+          </div>
+        </fieldset>
 
+        <fieldset class="form-section">
+          <legend>Documento</legend>
+          <div class="form-grid">
         <FormField label="Tipo de documento" v-slot="{ id }">
           <select :id="id" v-model="createValues.documentType" class="control">
             <option value="">Sin documento</option>
@@ -561,27 +572,21 @@ async function createProfile(): Promise<void> {
             @input="onCreateInput('documentNumber')"
           />
         </FormField>
-
-        <fieldset class="categories">
-          <legend class="categories__legend">
-            Categorías
-            <span aria-hidden="true">*</span>
-            <span class="sr-only"> (obligatorio)</span>
-          </legend>
-          <div class="categories__list">
-            <label v-for="opt in categoryOptions" :key="opt.key" class="categories__option">
-              <input
-                type="checkbox"
-                :value="opt.key"
-                :checked="newCategories.includes(opt.key)"
-                @change="toggleCategory(opt.key)"
-              />
-              <span>{{ opt.label }}</span>
-            </label>
           </div>
-          <p v-if="categoriesError" class="categories__error" role="alert">
-            {{ categoriesError }}
-          </p>
+        </fieldset>
+
+        <fieldset class="form-section">
+          <legend>Alcance en la plataforma</legend>
+          <ChoiceGroup
+            type="checkbox"
+            name="categories"
+            legend="Categorías"
+            required
+            :options="categoryChoices"
+            :model-value="newCategories"
+            :error="categoriesError"
+            @update:model-value="onCategoriesChange"
+          />
         </fieldset>
       </form>
 
@@ -590,11 +595,11 @@ async function createProfile(): Promise<void> {
           Cancelar
         </button>
         <button
-          type="button"
+          type="submit"
+          form="user-create-form"
           class="btn btn--primary"
           :aria-busy="creating || undefined"
           :disabled="creating"
-          @click="createProfile"
         >
           Crear perfil
         </button>
@@ -654,23 +659,6 @@ async function createProfile(): Promise<void> {
 
 .toolbar__create {
   flex: none;
-}
-
-.control {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.control:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
 }
 
 /* -------------------------------- Botones -------------------------------- */
@@ -810,67 +798,4 @@ async function createProfile(): Promise<void> {
   font-size: var(--text-xs);
 }
 
-/* ------------------------------ Formulario ------------------------------ */
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: 1rem;
-}
-
-.form-summary {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--color-border-danger);
-  border-radius: var(--radius-sm);
-  background: var(--color-feedback-danger-surface);
-  color: var(--color-feedback-danger-ink);
-  font-size: var(--text-sm);
-}
-
-.categories {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.categories__legend {
-  padding: 0;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-
-.categories__list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-block-start: 0.5rem;
-}
-
-.categories__option {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-height: 2.75rem;
-  padding: 0 0.5rem;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-elevated);
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
-.categories__option:has(input:focus-visible) {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.categories__error {
-  margin: 0.5rem 0 0;
-  font-size: var(--text-xs);
-  color: var(--color-feedback-danger-ink);
-}
 </style>

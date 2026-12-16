@@ -5,7 +5,7 @@ import { useForm } from '../../../lib/composables/useForm';
 import { formatBogotaDateTime } from '../../../lib/datetime';
 import type { PortalBookingDto, PortalCancelBookingResultDto } from '../../../lib/portal-contract';
 import AppDialog from '../../admin/shared/AppDialog.vue';
-import FormField from '../../admin/shared/FormField.vue';
+import TextareaField from '../../admin/shared/TextareaField.vue';
 
 /**
  * Cancelar una cita propia o de un pupilo (spec 03 §12.4.6, §13.7).
@@ -116,7 +116,7 @@ function reload(): void {
       <button type="button" class="btn btn--primary" @click="reload">Ver mis citas</button>
     </div>
 
-    <form v-else class="cancel" novalidate @submit.prevent="onSubmit">
+    <form id="cancel-form" v-else class="form-stack" novalidate @submit.prevent="onSubmit">
       <p class="hint">
         Puedes cancelar hasta 24 horas antes de la cita. Si cancelas, el cupo de tu plan se
         libera automáticamente.
@@ -130,25 +130,17 @@ function reload(): void {
         Si necesitas cancelar de todas formas, escríbenos al equipo y revisamos tu caso.
       </p>
 
-      <FormField
+      <TextareaField
+        v-model="values.reason"
         label="Motivo"
         required
         hint="Obligatorio: nos ayuda a mejorar la agenda. Máximo 500 caracteres."
+        :rows="3"
+        :maxlength="500"
         :error="errors.reason"
-        v-slot="{ id, describedBy, invalid }"
-      >
-        <textarea
-          :id="id"
-          v-model="values.reason"
-          class="control control--area"
-          rows="3"
-          maxlength="500"
-          :aria-describedby="describedBy"
-          :aria-invalid="invalid || undefined"
-          @blur="onBlur('reason')"
-          @input="onInput('reason')"
-        />
-      </FormField>
+        @blur="onBlur('reason')"
+        @input="onInput('reason')"
+      />
     </form>
 
     <template #footer>
@@ -160,11 +152,11 @@ function reload(): void {
           Volver
         </button>
         <button
-          type="button"
+          type="submit"
+          form="cancel-form"
           class="btn btn--danger"
           :aria-busy="submitting || undefined"
           :disabled="submitting"
-          @click="onSubmit"
         >
           {{ submitting ? 'Cancelando…' : 'Cancelar cita' }}
         </button>
@@ -195,26 +187,11 @@ function reload(): void {
   background: var(--color-bg-hover);
 }
 
-.cancel {
-  display: grid;
-  gap: 0.875rem;
-}
-
 .hint {
   margin: 0;
   color: var(--color-text-secondary);
   font-size: var(--text-sm);
   line-height: var(--text-sm--line-height);
-}
-
-.form-summary {
-  margin: 0;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--color-border-danger);
-  border-radius: var(--radius-sm);
-  background: var(--color-feedback-danger-surface);
-  color: var(--color-feedback-danger-ink);
-  font-size: var(--text-sm);
 }
 
 .notice {
@@ -226,29 +203,6 @@ function reload(): void {
   color: var(--color-feedback-warning-ink);
   font-size: var(--text-sm);
   line-height: var(--text-sm--line-height);
-}
-
-.control {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.control:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.control--area {
-  min-height: 5rem;
-  resize: vertical;
-  line-height: 1.5;
 }
 
 /* ------------------------------ Éxito ------------------------------ */

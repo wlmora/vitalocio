@@ -7,6 +7,7 @@ import { useApi } from '../../../lib/composables/useApi';
 import { useForm } from '../../../lib/composables/useForm';
 import type { PortalIntentCreateResultDto } from '../../../lib/portal-contract';
 import FormField from '../../admin/shared/FormField.vue';
+import TextareaField from '../../admin/shared/TextareaField.vue';
 import { Check, Inbox } from '../../admin/shared/svg';
 
 /**
@@ -110,7 +111,7 @@ async function onSubmit(): Promise<void> {
       </button>
     </div>
 
-    <form v-else class="intent" novalidate @submit.prevent="onSubmit">
+    <form id="intent-form" v-else class="form-grid" novalidate @submit.prevent="onSubmit">
       <p v-if="showSummary && submitError" class="form-summary" role="alert">
         {{ submitError }}
       </p>
@@ -160,27 +161,19 @@ async function onSubmit(): Promise<void> {
         </select>
       </FormField>
 
-      <FormField
-        class="field--wide"
+      <TextareaField
+        v-model="values.notes"
+        class="form-grid__wide"
         label="Notas"
         hint="Modalidad, necesidades, número de personas, fechas tentativas. Máximo 2000 caracteres."
+        :rows="4"
+        :maxlength="2000"
         :error="errors.notes"
-        v-slot="{ id, describedBy, invalid }"
-      >
-        <textarea
-          :id="id"
-          v-model="values.notes"
-          class="control control--area"
-          rows="4"
-          maxlength="2000"
-          :aria-describedby="describedBy"
-          :aria-invalid="invalid || undefined"
-          @blur="onBlur('notes')"
-          @input="onInput('notes')"
-        />
-      </FormField>
+        @blur="onBlur('notes')"
+        @input="onInput('notes')"
+      />
 
-      <div class="intent__actions">
+      <div class="intent__actions form-grid__wide">
         <button
           type="submit"
           class="btn btn--primary"
@@ -198,51 +191,6 @@ async function onSubmit(): Promise<void> {
 <style scoped>
 .intent-form {
   display: grid;
-}
-
-.intent {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: 1rem;
-}
-
-.intent > .form-summary,
-.intent > .field--wide,
-.intent > .intent__actions {
-  grid-column: 1 / -1;
-}
-
-.form-summary {
-  margin: 0;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--color-border-danger);
-  border-radius: var(--radius-sm);
-  background: var(--color-feedback-danger-surface);
-  color: var(--color-feedback-danger-ink);
-  font-size: var(--text-sm);
-}
-
-.control {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.control:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.control--area {
-  min-height: 6rem;
-  resize: vertical;
-  line-height: 1.5;
 }
 
 .intent__actions {

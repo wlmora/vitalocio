@@ -48,6 +48,7 @@ const reasonError = ref<string | null>(null);
 const reasonEl = ref<HTMLTextAreaElement | null>(null);
 
 const uid = useId();
+const formId = `confirm-form-${uid}`;
 const reasonId = `confirm-reason-${uid}`;
 const reasonErrorId = `confirm-reason-error-${uid}`;
 
@@ -88,47 +89,50 @@ function onConfirm(): void {
     size="sm"
     @update:open="onCancel"
   >
-    <div class="confirm">
-      <span class="confirm__icon" :data-tone="tone" aria-hidden="true">
-        <TriangleAlert :size="22" />
-      </span>
-      <p class="confirm__message">{{ message }}</p>
-    </div>
+    <form :id="formId" class="form-stack" novalidate @submit.prevent="onConfirm">
+      <div class="confirm">
+        <span class="confirm__icon" :data-tone="tone" aria-hidden="true">
+          <TriangleAlert :size="22" />
+        </span>
+        <p class="confirm__message">{{ message }}</p>
+      </div>
 
-    <div v-if="requireReason" class="field">
-      <label class="field__label" :for="reasonId">
-        {{ reasonLabel }}
-        <span class="field__req" aria-hidden="true">*</span>
-        <span class="sr-only"> (obligatorio)</span>
-      </label>
-      <textarea
-        :id="reasonId"
-        ref="reasonEl"
-        v-model="reason"
-        class="field__input"
-        rows="3"
-        :placeholder="reasonPlaceholder"
-        :aria-invalid="reasonError ? 'true' : undefined"
-        :aria-describedby="reasonError ? reasonErrorId : undefined"
-        required
-        @input="reasonError = null"
-      ></textarea>
-      <p v-if="reasonError" :id="reasonErrorId" class="field__error">
-        {{ reasonError }}
-      </p>
-    </div>
+      <div v-if="requireReason" class="acceso-field">
+        <label class="acceso-field__label" :for="reasonId">
+          {{ reasonLabel }}
+          <span class="confirm__req" aria-hidden="true">*</span>
+          <span class="sr-only"> (obligatorio)</span>
+        </label>
+        <textarea
+          :id="reasonId"
+          ref="reasonEl"
+          v-model="reason"
+          class="control control--area"
+          rows="3"
+          maxlength="500"
+          :placeholder="reasonPlaceholder"
+          :aria-invalid="reasonError ? 'true' : undefined"
+          :aria-describedby="reasonError ? reasonErrorId : undefined"
+          required
+          @input="reasonError = null"
+        ></textarea>
+        <p v-if="reasonError" :id="reasonErrorId" class="confirm__error" role="alert">
+          {{ reasonError }}
+        </p>
+      </div>
+    </form>
 
     <template #footer>
       <button type="button" class="btn btn--ghost" :disabled="busy" @click="onCancel">
         {{ cancelLabel }}
       </button>
       <button
-        type="button"
+        type="submit"
+        :form="formId"
         class="btn"
         :class="tone === 'danger' ? 'btn--danger' : 'btn--primary'"
         :aria-busy="busy || undefined"
         :disabled="busy"
-        @click="onConfirm"
       >
         {{ confirmLabel }}
       </button>
@@ -170,39 +174,11 @@ function onConfirm(): void {
   font-size: var(--text-sm);
 }
 
-.field {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.field__label {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-
-.field__req {
+.confirm__req {
   color: var(--color-feedback-danger-ink);
 }
 
-.field__input {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.625rem 1rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-  resize: vertical;
-}
-
-.field__input[aria-invalid='true'] {
-  border-color: var(--color-border-danger);
-}
-
-.field__error {
+.confirm__error {
   margin: 0;
   font-size: var(--text-xs);
   color: var(--color-feedback-danger-ink);

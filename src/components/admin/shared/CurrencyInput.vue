@@ -8,7 +8,7 @@ import FormField from './FormField.vue';
  * - solo dígitos, sin decimales; el `modelValue` es `number | null` (entero COP).
  * - formateo con `Intl.NumberFormat('es-CO', …)` mientras se escribe,
  *   conservando la posición del cursor (se cuenta en dígitos, no en chars).
- * - sin símbolos sueltos ni colores: el formato es texto, no estilo.
+ * - usa la métrica común `.control` (T-002).
  *
  * ```vue
  * <CurrencyInput v-model="price" label="Precio (COP)" :error="errors.price" />
@@ -112,7 +112,7 @@ watch(
       type="text"
       inputmode="numeric"
       autocomplete="off"
-      class="currency-field"
+      class="control control--numeric"
       :name="name"
       :value="text"
       :placeholder="placeholder"
@@ -123,23 +123,3 @@ watch(
     />
   </FormField>
 </template>
-
-<style scoped>
-.currency-field {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.625rem 1rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-  text-align: end;
-}
-
-.currency-field[aria-invalid='true'] {
-  border-color: var(--color-border-danger);
-}
-</style>

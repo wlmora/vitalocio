@@ -14,8 +14,10 @@ import { ApiRequestError, useApi } from '../../../lib/composables/useApi';
 import { useConfirm } from '../../../lib/composables/useConfirm';
 import { useToast } from '../../../lib/composables/useToast';
 import ConfirmDialog from '../shared/ConfirmDialog.vue';
+import ChoiceGroup from '../shared/ChoiceGroup.vue';
 import DataTable from '../shared/DataTable.vue';
 import FormField from '../shared/FormField.vue';
+import SwitchField from '../shared/SwitchField.vue';
 import type { DataTableColumn } from '../shared/types';
 
 /**
@@ -51,6 +53,16 @@ type Direction = 'guardian' | 'member';
 const relationshipOptions = (
   Object.keys(GUARDIAN_RELATIONSHIP_LABELS) as GuardianRelationship[]
 ).map((key) => ({ key, label: GUARDIAN_RELATIONSHIP_LABELS[key] }));
+
+const directionOptions = computed(() => [
+  { value: 'guardian', label: `${props.userName} es acudiente de…` },
+  { value: 'member', label: `${props.userName} es beneficiario de…` },
+]);
+
+function onDirectionChange(value: string | string[]): void {
+  if (typeof value !== 'string') return;
+  direction.value = value as Direction;
+}
 
 function rowKey(row: RelationDto): string {
   return row.id;
@@ -287,6 +299,7 @@ async function addRelation(): Promise<void> {
         <template #cell-canBook="{ row }">
           <input
             type="checkbox"
+            class="check-inline"
             :checked="row.canBook"
             :aria-label="`${row.memberName} puede agendar`"
             @change="onFlagChange('guardian', row, 'canBook', $event)"
@@ -296,6 +309,7 @@ async function addRelation(): Promise<void> {
         <template #cell-isPayer="{ row }">
           <input
             type="checkbox"
+            class="check-inline"
             :checked="row.isPayer"
             :aria-label="`${row.memberName} es pagador`"
             @change="onFlagChange('guardian', row, 'isPayer', $event)"
@@ -347,6 +361,7 @@ async function addRelation(): Promise<void> {
         <template #cell-canBook="{ row }">
           <input
             type="checkbox"
+            class="check-inline"
             :checked="row.canBook"
             :aria-label="`Puede agendar: ${row.guardianName}`"
             @change="onFlagChange('member', row, 'canBook', $event)"
@@ -356,6 +371,7 @@ async function addRelation(): Promise<void> {
         <template #cell-isPayer="{ row }">
           <input
             type="checkbox"
+            class="check-inline"
             :checked="row.isPayer"
             :aria-label="`Es pagador: ${row.guardianName}`"
             @change="onFlagChange('member', row, 'isPayer', $event)"
@@ -375,17 +391,15 @@ async function addRelation(): Promise<void> {
       <h2 id="add-title" class="panel__title">Vincular un perfil</h2>
 
       <form class="add" novalidate @submit.prevent="addRelation">
-        <fieldset class="add__direction">
-          <legend class="add__legend">Dirección del vínculo</legend>
-          <label class="add__radio">
-            <input v-model="direction" type="radio" value="guardian" />
-            <span>{{ userName }} es acudiente de…</span>
-          </label>
-          <label class="add__radio">
-            <input v-model="direction" type="radio" value="member" />
-            <span>{{ userName }} es beneficiario de…</span>
-          </label>
-        </fieldset>
+        <ChoiceGroup
+          type="radio"
+          name="relation-direction"
+          legend="Dirección del vínculo"
+          required
+          :options="directionOptions"
+          :model-value="direction"
+          @update:model-value="onDirectionChange"
+        />
 
         <FormField
           :label="direction === 'guardian' ? 'Beneficiario' : 'Acudiente'"
@@ -417,14 +431,16 @@ async function addRelation(): Promise<void> {
         </FormField>
 
         <div class="add__flags">
-          <label class="add__flag">
-            <input v-model="canBook" type="checkbox" />
-            <span>Puede agendar</span>
-          </label>
-          <label class="add__flag">
-            <input v-model="isPayer" type="checkbox" />
-            <span>Es pagador</span>
-          </label>
+          <SwitchField
+            v-model="canBook"
+            label="Puede agendar"
+            hint="Habilita reservas a nombre de esta persona."
+          />
+          <SwitchField
+            v-model="isPayer"
+            label="Es pagador"
+            hint="Responsable del pago de las reservas."
+          />
         </div>
 
         <div class="add__actions">
@@ -506,23 +522,6 @@ async function addRelation(): Promise<void> {
 
 /* ------------------------------- Controles ------------------------------ */
 
-.control {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.control:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
 .control--sm {
   min-height: 2.25rem;
   padding: 0.25rem 0.5rem;
@@ -580,44 +579,9 @@ async function addRelation(): Promise<void> {
   gap: 1rem;
 }
 
-.add__direction {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 1.25rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.add__legend {
-  padding: 0;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-
-.add__radio {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-height: 2.75rem;
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
 .add__flags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 1.25rem;
-}
-
-.add__flag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-height: 2.75rem;
-  font-size: var(--text-sm);
-  cursor: pointer;
+  display: grid;
+  gap: 0.75rem;
 }
 
 .add__actions {

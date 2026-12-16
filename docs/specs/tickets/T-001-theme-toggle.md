@@ -176,7 +176,7 @@ Salida esperada: `OK /` con `2 <script>` y todas las rutas en `OK`; cualquier `F
 
 - **Enmienda constitucional:** pasar de 1 a 2 scripts toca `AGENTS.md`; sin aprobación explícita no se implementa.
 - **`/ui-kit`:** su selector de QA reinicia a “Sistema” al cargar y prevalece sobre el arranque; es intencional y no se modifica.
-- **Portales:** siguen el tema del sistema; el arranque no se añade a `PortalLayout`/`AdminLayout` en este ticket.
+- **Portales:** ~~siguen el tema del sistema; el arranque no se añade a `PortalLayout`/`AdminLayout` en este ticket.~~ **Enmienda T-002 (2026-12-16):** `AdminLayout` y `PortalLayout` incorporan `ThemeBoot`, `ThemeToggle` en la topbar y `ThemeToggleScript`; `/acceso` y `/403` muestran el toggle y validan el tema previo. La preferencia `vc-theme` es compartida entre landing, acceso y portales.
 - **`theme-color`:** las metas siguen `prefers-color-scheme`; un override manual puede dejar la barra del navegador con el color del sistema. Se acepta como deuda menor fuera de alcance.
 - **Primer render sin JS:** sin JavaScript no hay toggle ni persistencia; el sitio mantiene el comportamiento actual (tema del sistema).
 

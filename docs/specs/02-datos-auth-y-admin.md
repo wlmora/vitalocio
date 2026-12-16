@@ -2351,12 +2351,13 @@ export const prerender = false;
 `src/layouts/AdminLayout.astro`:
 
 - Sidebar con secciones (Operación, Catálogo, Personas) y `aria-current="page"`.
-- Topbar con nombre/correo del admin y formulario `POST /api/auth/signout`.
+- Topbar con nombre/correo del admin, `ThemeToggle` visible en escritorio y móvil, y formulario `POST /api/auth/signout`.
 - `<main id="contenido">` con skip link propio del panel.
 - Navegación móvil con `<details>` + `<summary>` (sin JS).
 - Sin Header/Footer públicos.
 - Densidad de aplicación: `text-sm`, filas de 44 px mínimo, targets táctiles de 44×44 px.
-- Formularios a 2 columnas en desktop y 1 en móvil.
+- Tema claro/oscuro compartido con la landing: `ThemeBoot` como primer elemento de `<head>` y `ThemeToggleScript` para sincronizar `[data-theme-toggle]` (T-002).
+- `src/styles/forms.css` importado solo en los layouts privados y `/acceso` (nunca en la landing): rejilla de 2 columnas en desktop y 1 en móvil, secciones `fieldset/legend`, métrica única de controles y foco visible.
 - Fondo `bg-bg-surface`, texto `text-text-primary`, bordes `border-border-subtle`.
 
 ### 11.3 Islas Vue 3
@@ -2427,11 +2428,15 @@ Reglas de uso:
 
 | Componente | Responsabilidad |
 |---|---|
-| `AppDialog.vue` | `<dialog>` nativo, `showModal()`, cierre con botón visible, `Esc` y `form method="dialog"`. |
+| `AppDialog.vue` | `<dialog>` nativo, `showModal()`, cierre con botón visible, `Esc` y `form method="dialog"`; panel en columna con body scrollable y footer fijo; el botón primario se asocia al `<form>` del body con `type="submit" form="id"`. |
 | `ConfirmDialog.vue` | Confirmación destructiva con verbo explícito; nunca `window.confirm`. |
-| `DataTable.vue` | `<table>` semántica, `<caption>`, `scope`, cabeceras sticky, contenedor enfocable. |
+| `DataTable.vue` | `<table>` semántica, `<caption>`, `scope`, cabeceras sticky, contenedor enfocable; hover y `:focus-within` con transición de 160 ms y respeto a `prefers-reduced-motion`. |
 | `StatusBadge.vue` | Estado con texto + tono; sin depender del color. |
-| `FormField.vue` | `<label>`, ayuda persistente, `aria-invalid`, `aria-describedby`, error por campo. |
+| `FormField.vue` | `<label>`, ayuda persistente, `aria-invalid`, `aria-describedby`, error por campo con icono y contador opcional (`counter`). |
+| `NumberField.vue` | Entero accesible con `type="text"`, `inputmode="numeric"`, filtrado a dígitos, sufijo opcional y sin spinner nativo; emite string compatible con `useForm()`. |
+| `TextareaField.vue` | Textarea con `field-sizing: content` (fallback `rows`), contador `actual / máximo`, `maxlength`, `disabled` y reenvío de eventos para `useForm()`. |
+| `ChoiceGroup.vue` | Radios/checkboxes nativos en pills con `fieldset/legend`, ayuda, error, `required` visual y estados `:focus-visible`/`forced-colors`. |
+| `SwitchField.vue` | Checkbox nativo con `role="switch"` para booleanos únicos, etiqueta visible, pista y error opcionales. |
 | `EmptyState.vue` | Estado vacío con acción primaria. |
 | `ToastRegion.vue` | Región `aria-live="polite"` para confirmaciones. |
 | `PaginationNav.vue` | Paginación con enlaces reales y fallback GET. |
@@ -2453,7 +2458,7 @@ Reglas de uso:
 
 - **Diálogos:** `<dialog>` con `::backdrop { background: var(--color-overlay) }`; animación breve de opacidad/transform; `prefers-reduced-motion` desactiva la animación.
 - **Tablas:** contenedor con `tabindex="0"`, `role="region"` y `aria-label`; en móvil se apilan como tarjetas con etiquetas inyectadas por CSS (`data-label`).
-- **Formularios:** `<label>` visible, `required` nativo, resumen de errores con `role="alert"` y foco al primer error. El botón de envío solo se deshabilita durante la petición, no para bloquear validación.
+- **Formularios:** capa común `src/styles/forms.css` (solo layouts privados y `/acceso`); `<label>` visible, `required` nativo, resumen de errores con `role="alert"` y foco al primer error. Los formularios largos agrupan con `<fieldset class="form-section"><legend>`; los diálogos asocian el submit del footer con `form="<id>"` y `@submit.prevent` para habilitar Enter sin doble envío. Los numéricos usan `NumberField`, las notas/descripciones `TextareaField`, las opciones cortas `ChoiceGroup`, los booleanos `SwitchField`; los selects nativos se reservan para listas largas. El botón de envío solo se deshabilita durante la petición, no para bloquear validación.
 - **Estados:** vacío con acción; error con reintento; carga con `aria-busy` y skeleton solo si supera 300 ms.
 - **Fechas:** conversión explícita entre `America/Bogota` e ISO UTC antes de enviar. Utilidades en `src/lib/datetime.ts`:
   - `toBogotaInputValue(iso: string): string`

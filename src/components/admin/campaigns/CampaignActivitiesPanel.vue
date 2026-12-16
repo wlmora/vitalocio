@@ -20,6 +20,8 @@ import DataTable from '../shared/DataTable.vue';
 import DateTimeField from '../shared/DateTimeField.vue';
 import EmptyState from '../shared/EmptyState.vue';
 import FormField from '../shared/FormField.vue';
+import NumberField from '../shared/NumberField.vue';
+import TextareaField from '../shared/TextareaField.vue';
 import StatusBadge from '../shared/StatusBadge.vue';
 import { Plus } from '../shared/svg';
 import type { DataTableColumn } from '../shared/types';
@@ -528,11 +530,14 @@ async function requestCancel(row: CampaignActivityDto): Promise<void> {
       :dismissible="!submitting"
       @update:open="closeDialog"
     >
-      <form class="form-grid" novalidate @submit.prevent="save">
+      <form id="activity-form" class="form-stack" novalidate @submit.prevent="save">
         <div v-if="showSummary && submitError" class="form-summary" role="alert">
           {{ submitError }}
         </div>
 
+        <fieldset class="form-section">
+          <legend>Actividad</legend>
+          <div class="form-grid">
         <FormField
           label="Título de la actividad"
           required
@@ -552,7 +557,12 @@ async function requestCancel(row: CampaignActivityDto): Promise<void> {
             @input="onFieldInput('title')"
           />
         </FormField>
+          </div>
+        </fieldset>
 
+        <fieldset class="form-section">
+          <legend>Horario y lugar</legend>
+          <div class="form-grid">
         <DateTimeField
           label="Inicio"
           required
@@ -619,45 +629,34 @@ async function requestCancel(row: CampaignActivityDto): Promise<void> {
           />
         </FormField>
 
-        <FormField
+        <NumberField
+          v-model="formValues.capacity"
           label="Cupo"
           hint="Entre 1 y 5000; vacío si no aplica."
+          suffix="pers."
           :error="formErrors.capacity"
-          v-slot="{ id, describedBy, invalid }"
-        >
-          <input
-            :id="id"
-            v-model="formValues.capacity"
-            class="control"
-            type="number"
-            min="1"
-            max="5000"
-            :aria-describedby="describedBy"
-            :aria-invalid="invalid || undefined"
-            @blur="onFieldBlur('capacity')"
-            @input="onFieldInput('capacity')"
-          />
-        </FormField>
+          @blur="onFieldBlur('capacity')"
+          @input="onFieldInput('capacity')"
+        />
+          </div>
+        </fieldset>
 
-        <FormField
-          label="Descripción"
-          hint="Opcional. Hasta 4000 caracteres."
-          class="form-grid__wide"
-          :error="formErrors.description"
-          v-slot="{ id, describedBy, invalid }"
-        >
-          <textarea
-            :id="id"
-            v-model="formValues.description"
-            class="control control--area"
-            rows="3"
-            :aria-describedby="describedBy"
-            :aria-invalid="invalid || undefined"
-            maxlength="4000"
-            @blur="onFieldBlur('description')"
-            @input="onFieldInput('description')"
-          ></textarea>
-        </FormField>
+        <fieldset class="form-section">
+          <legend>Detalles</legend>
+          <div class="form-grid">
+            <TextareaField
+              v-model="formValues.description"
+              label="Descripción"
+              hint="Opcional. Hasta 4000 caracteres."
+              class="form-grid__wide"
+              :rows="3"
+              :maxlength="4000"
+              :error="formErrors.description"
+              @blur="onFieldBlur('description')"
+              @input="onFieldInput('description')"
+            />
+          </div>
+        </fieldset>
       </form>
 
       <template #footer>
@@ -665,11 +664,11 @@ async function requestCancel(row: CampaignActivityDto): Promise<void> {
           Cancelar
         </button>
         <button
-          type="button"
+          type="submit"
+          form="activity-form"
           class="btn btn--primary"
           :aria-busy="submitting || undefined"
           :disabled="submitting"
-          @click="save"
         >
           {{ editingId === null ? 'Programar' : 'Guardar cambios' }}
         </button>
@@ -744,30 +743,8 @@ async function requestCancel(row: CampaignActivityDto): Promise<void> {
 
 /* -------------------------------- Controles ----------------------------- */
 
-.control {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.control:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
 .control--compact {
   min-width: 9rem;
-}
-
-.control--area {
-  min-height: 5rem;
-  resize: vertical;
 }
 
 .btn {
@@ -871,28 +848,5 @@ async function requestCancel(row: CampaignActivityDto): Promise<void> {
   min-height: 2.25rem;
   padding: 0 0.75rem;
   font-size: var(--text-xs);
-}
-
-/* ------------------------------ Formulario ------------------------------ */
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: 1rem;
-}
-
-.form-grid__wide {
-  grid-column: 1 / -1;
-}
-
-.form-summary {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--color-border-danger);
-  border-radius: var(--radius-sm);
-  background: var(--color-feedback-danger-surface);
-  color: var(--color-feedback-danger-ink);
-  font-size: var(--text-sm);
 }
 </style>

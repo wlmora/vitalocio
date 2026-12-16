@@ -567,7 +567,7 @@ Por eso los `Badge` usan `--color-text-primary` (navy/ivory) y comunican el tono
 - **`html.light`:** fuerza claro (`color-scheme: only light`).
 - **`html.dark`:** fuerza oscuro (`color-scheme: only dark`).
 - **`.surface-light` / `.surface-dark`:** fuerzan una superficie concreta, independientemente del tema de página. **Solo quedan para los previews del UI Kit (§11): la landing no usa superficies forzadas** — Hero, Manifesto, FinalCta y Footer siguen el tema global de `<html>` (enmienda tema global 2026-12-14, ver T-001 §6).
-- **Preferencia persistida (landing):** `#vc-theme-boot` en `BaseLayout.astro` lee `localStorage['vc-theme']` (`'light'` | `'dark'`) antes del primer pintado, añade la clase correspondiente en `<html>` y fija `style.colorScheme`; sin valor válido se mantiene el tema del sistema. El botón `ThemeToggle` del Header solo se renderiza con `showThemeToggle`, escribe siempre el tema resuelto opuesto y actualiza `aria-pressed`/`aria-label`.
+- **Preferencia persistida (landing, portales y acceso):** `ThemeBoot.astro` inyecta `#vc-theme-boot` como primer elemento de `<head>` en `BaseLayout`, `AdminLayout` y `PortalLayout`; lee `localStorage['vc-theme']` (`'light'` | `'dark'`) antes del primer pintado, añade la clase correspondiente en `<html>` y fija `style.colorScheme`; sin valor válido se mantiene el tema del sistema. `ThemeToggle` es el botón compartido (44×44, `aria-pressed`/`aria-label`); la landing lo muestra en el Header con `showThemeToggle`, los portales lo integran en la topbar y `/acceso` y `/403` lo muestran junto con `ThemeToggleScript` (T-002).
 
 #### Reglas críticas
 
@@ -1221,7 +1221,8 @@ Reglas comunes:
 | `Button` | `src/components/ui/Button.astro` | `variant?: 'primary' \| 'secondary' \| 'ghost'`; `size?: 'sm' \| 'md' \| 'lg'`; `href?`; `type?`; slot. |
 | `Badge` | `src/components/ui/Badge.astro` | `tone?: 'cyan' \| 'lime' \| 'amber' \| 'magenta' \| 'neutral'`; slot. Texto siempre `--color-text-primary`; el tono se expresa con punto y borde. |
 | `Card` | `src/components/ui/Card.astro` | `interactive?: boolean`; slot. |
-| `ThemeToggle` | `src/components/ui/ThemeToggle.astro` | Botón 44×44 sin props; iconos `sun`/`moon` con `aria-hidden`, `aria-pressed`/`aria-label` sincronizados por el script de landing. |
+| `ThemeToggle` | `src/components/ui/ThemeToggle.astro` | Botón 44×44 sin props; iconos `sun`/`moon` con `aria-hidden`, `aria-pressed`/`aria-label` sincronizados por el script de landing o `ThemeToggleScript` (portales, `/acceso`, `/403`). |
+| `ThemeBoot` | `src/components/ui/ThemeBoot.astro` | Script inline `#vc-theme-boot`; primer elemento de `<head>` en `BaseLayout`, `AdminLayout` y `PortalLayout`. |
 
 Reglas:
 

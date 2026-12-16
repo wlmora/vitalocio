@@ -1,0 +1,18 @@
+---
+/**
+ * Arranque de tema claro/oscuro antes del primer pintado (T-001, T-002).
+ * Debe ser el primer elemento de `<head>`. Sin dependencias ni peticiones.
+ */
+---
+
+<script is:inline id="vc-theme-boot">
+  try {
+    const theme = localStorage.getItem('vc-theme');
+    if (theme === 'light' || theme === 'dark') {
+      document.documentElement.classList.add(theme);
+      document.documentElement.style.colorScheme = theme;
+    }
+  } catch {
+    /* Almacenamiento bloqueado: se usa el tema del sistema. */
+  }
+</script>

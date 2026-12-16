@@ -294,7 +294,7 @@ function reload(): void {
         </div>
       </dl>
 
-      <form class="form" novalidate @submit.prevent="onSubmit">
+      <form id="booking-form" class="form-grid" novalidate @submit.prevent="onSubmit">
         <FormField label="Reservar para" v-slot="{ id }">
           <select :id="id" v-model="values.beneficiary" class="control">
             <option v-for="option in beneficiaryOptions" :key="option.value" :value="option.value">
@@ -339,11 +339,11 @@ function reload(): void {
           Cancelar
         </button>
         <button
-          type="button"
+          type="submit"
+          form="booking-form"
           class="btn btn--primary"
           :aria-busy="submitting || undefined"
           :disabled="submitting || !hasCapacity"
-          @click="onSubmit"
         >
           <CalendarPlus v-if="!submitting" :size="16" />
           <Check v-else :size="16" />
@@ -358,44 +358,6 @@ function reload(): void {
 .booking {
   display: grid;
   gap: 1rem;
-}
-
-.form {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: 1rem;
-}
-
-.form-summary {
-  margin: 0;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--color-border-danger);
-  border-radius: var(--radius-sm);
-  background: var(--color-feedback-danger-surface);
-  color: var(--color-feedback-danger-ink);
-  font-size: var(--text-sm);
-}
-
-.control {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-
-.control:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.control:disabled {
-  opacity: 0.6;
-  cursor: default;
 }
 
 /* ------------------------------ Resumen ----------------------------- */
