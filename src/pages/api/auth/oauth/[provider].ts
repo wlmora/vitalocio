@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { apiRoute, ApiHttpError } from '../../../../lib/api';
-import { env } from '../../../../lib/env';
+import { getEnv } from '../../../../lib/env';
 import { LOGIN_PATH, PORTAL_PATH, sanitizeNext } from '../../../../lib/urls';
 
 export const prerender = false;
@@ -30,7 +30,7 @@ export const GET: APIRoute = apiRoute(async (context) => {
   const { data, error } = await context.locals.supabase.auth.signInWithOAuth({
     provider,
     options: {
-      redirectTo: `${env.APP_URL}/auth/callback?next=${encodeURIComponent(next)}`,
+      redirectTo: `${getEnv().APP_URL}/auth/callback?next=${encodeURIComponent(next)}`,
       scopes: 'email profile openid',
     },
   });

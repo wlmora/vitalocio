@@ -53,7 +53,7 @@ export const GET: APIRoute = async (context) => {
 
   // La siguiente navegación reutiliza la caché firmada (cookie v2).
   if (profile?.auth_user_id) {
-    writeSessionProfile(context.cookies, profile.auth_user_id, toSessionProfile(profile));
+    await writeSessionProfile(context.cookies, profile.auth_user_id, toSessionProfile(profile));
   }
 
   await recordLoginIntent(context.locals.supabase, next);

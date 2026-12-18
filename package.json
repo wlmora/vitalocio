@@ -21,13 +21,14 @@
     "db:test": "supabase test db",
     "db:test:pglite": "node scripts/pglite/test.mjs",
     "check:budgets": "node scripts/check-budgets.mjs",
+    "test:profile-cache": "node scripts/test-profile-cache.mjs",
     "test:smoke": "node scripts/smoke-routes.mjs dev",
     "test:smoke:preview": "node scripts/smoke-routes.mjs preview",
-    "verify": "npm run check:guardrails && npm run check && npm run db:test:pglite && npm run build && npm run check:budgets && npm run test:smoke && npm run test:smoke:preview",
+    "verify": "npm run check:guardrails && npm run check && npm run test:profile-cache && npm run db:test:pglite && npm run build && npm run check:budgets && npm run test:smoke && npm run test:smoke:preview",
     "astro": "astro"
   },
   "dependencies": {
-    "@astrojs/node": "^11.1.15",
+    "@astrojs/cloudflare": "^15.0.0",
     "@astrojs/sitemap": "^3.7.6",
     "@astrojs/vue": "^7.1.6",
     "@fontsource-variable/lora": "^5.3.0",
@@ -36,7 +37,7 @@
     "@lucide/vue": "^1.91.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
-    "astro": "^7.4.13",
+    "astro": "^7.5.2",
     "img-auto-parallax": "^0.3.3",
     "vue": "^3.5.46",
     "zod": "^4.6.7"
@@ -45,9 +46,11 @@
     "@astrojs/check": "^0.9.4",
     "@electric-sql/pglite": "^0.6.1",
     "@tailwindcss/vite": "^4.3.5",
+    "esbuild": "^0.28.2",
     "supabase": "^3.5.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
-    "vue-tsc": "^3.3.14"
+    "vue-tsc": "^3.3.14",
+    "wrangler": "^4.176.0"
   }
 }

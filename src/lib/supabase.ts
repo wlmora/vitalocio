@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import type { APIContext } from 'astro';
-import { env } from './env';
+import { getEnv } from './env';
 import type { Database } from './database.types';
 
 /**
@@ -77,6 +77,7 @@ function readRequestCookies(header: string | null): RequestCookie[] {
 
 export function createSupabaseServerClient(context: SupabaseRequestContext) {
   const { cookies, request } = context;
+  const env = getEnv();
 
   return createServerClient<Database>(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {
     cookies: {
@@ -90,7 +91,7 @@ export function createSupabaseServerClient(context: SupabaseRequestContext) {
             maxAge: options.maxAge,
             httpOnly: true,
             sameSite: 'lax',
-            secure: env.NODE_ENV === 'production',
+            secure: getEnv().NODE_ENV === 'production',
           });
         }
 

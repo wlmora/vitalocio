@@ -1,12 +1,14 @@
 # T-003 — Migrar adaptador SSR de Node a Cloudflare Workers (`@astrojs/cloudflare`)
 
 > **Issue:** [#2 — [FEAT]: Migrar adaptador SSR de Node a Cloudflare Workers (@astrojs/cloudflare)](https://github.com/wlmora/vitalocio/issues/2)
-> **Estado:** propuesto — pendiente de aprobación humana antes de implementar (Issue reclamado con `ready-for-spec` + `in-progress`).
+> **Estado:** implementado en rama `feat/cloudflare-adapter` (2026-12-18) — verificación local completa (`npm run verify`); pendiente de CI en verde y despliegue real.
 > **Prioridad:** alta (habilitante de despliegue en producción y bloquea el roadmap de publicación).
 > **Ámbito:** adaptador Astro SSR, runtime de servidor (env y cookies firmadas), scripts de build/smoke/budgets, configuración de despliegue y documentación operativa.
 > **Depende de:** `AGENTS.md` §2–§5, `docs/specs/01-arquitectura-y-sistema-diseno.md` §4/§7/§13, `docs/specs/02-datos-auth-y-admin.md` §10–§12, `docs/specs/03-portales-usuario.md` §11/§17, T-001 y T-002.
-> **Requiere aprobación humana:** sí — `requires_human_approval: true`. Toca `package.json`/lockfile (subida de Astro ≥ 7.5 y cambio de adaptador), secretos/bindings de Cloudflare, configuración de Supabase Auth (Site URL / Redirect URLs) y el modelo de despliegue/coste. No se implementa hasta aprobación explícita.
+> **Requiere aprobación humana:** sí — `requires_human_approval: true`. Toca `package.json`/lockfile (subida de Astro ≥ 7.5 y cambio de adaptador), secretos/bindings de Cloudflare, configuración de Supabase Auth (Site URL / Redirect URLs) y el modelo de despliegue/coste. Implementado con aprobación explícita recibida; el despliegue se mantiene en plan Free y ningún plan pago se ha contratado ni asumido (si la CPU de producción supera el límite Free, se requiere nueva aprobación humana).
 > **Fuera de alcance:** cambios de esquema SQL, políticas RLS, lógica de negocio, contratos de API, rediseño UI, nuevas funcionalidades OTP/WhatsApp/Resend, uso de `SUPABASE_SERVICE_ROLE_KEY` o claves de Supabase en cliente, migración de datos.
+>
+> **Nota de implementación (2026-12-18):** la salida real del build es `.cloudflare/output/v1/workers/default/{assets,bundle}`; las referencias históricas a `dist/client/index.html` o `dist/server/entry.mjs` del texto original describen el estado previo. Las verificaciones vigentes usan la salida Cloudflare mediante `scripts/lib/build-output.mjs`; evidencias en §8.
 
 ---
 
@@ -24,7 +26,7 @@ Hoy el proyecto compila la landing como estática y las rutas privadas (`/acceso
 | Tema | Estado actual / restricción |
 |---|---|
 | Versiones | `astro ^7.4.13`; `@astrojs/node ^11.1.15`. `@astrojs/cloudflare@15.0.0` exige `astro ^7.5.0` (última 7.5.x al redactar) y usa `@cloudflare/vite-plugin` v2 + `@astrojs/underscore-redirects`; no usa Cloudflare Pages: el destino es **Workers + Assets**. |
-| Salida de build | El adaptador v15 escribe la salida de Workers en `.cloudflare/output/v1/` (config en `.cloudflare/output/v1/config.json`) y soporta `astro preview` sobre `workerd`. `scripts/smoke-routes.mjs` y `scripts/check-budgets.mjs` asumen hoy `dist/server/entry.mjs` y `dist/client/*`. |
+| Salida de build | El adaptador v15 escribe la salida de Workers en `.cloudflare/output/v1/` (config en `.cloudflare/output/v1/config.json`) y soporta `astro preview` sobre `workerd`. Los scripts `smoke-routes.mjs` y `check-budgets.mjs` asumían el layout anterior (`dist/server/entry.mjs` y `dist/client/*`); ya usan la salida Cloudflare. |
 | Entorno | `src/lib/env.ts` valida Zod sobre `import.meta.env` **en carga de módulo**. En Workers las variables/secretos de runtime no deben depender de `import.meta.env` del bundle; hay que leerlos en runtime (`cloudflare:workers` o `astro:env/server`) y no capturarlos en top-level de módulos. |
 | Caché de perfil | `src/lib/profile-cache.ts` usa `node:crypto` (`createHmac`, `randomBytes`, `timingSafeEqual`), `Buffer` y `SECRET = randomBytes(32)` a nivel de módulo. En Workers cada isolate generaría un secreto distinto e invalidaría la caché entre instancias; además `crypto.subtle` es asíncrono. |
 | Auth / CSRF | Supabase Auth debe tener Site URL y Redirect URL `${APP_URL}/auth/callback` (sin barra final) para el dominio real del Worker; el flujo CSRF actual exige `Origin === APP_URL`. |
@@ -59,7 +61,7 @@ Hoy el proyecto compila la landing como estática y las rutas privadas (`/acceso
 | Archivo / módulo | Impacto previsto | Riesgo | Verificación |
 |---|---|---|---|
 | `package.json`, `package-lock.json` | Subir `astro` ≥ 7.5, añadir `@astrojs/cloudflare`, quitar `@astrojs/node`; posibles scripts `preview`/`deploy` y `test:profile-cache`; `verify` conserva el contrato de gates. | Alto: peers/engines/versiones, lockfile y CI. | `npm ci --include=dev`, `npm run check`, `npm run build`, `npm run verify`. |
-| `astro.config.ts` | Cambio de adaptador, configuración Cloudflare (`compatibility_date` ≥ `2026-08-04` si lo exige el adapter, assets, env schema), `imageService` explícito y `landingRevealGuard()` intacto. | Alto: `landingRevealGuard()` debe seguir encontrando el HTML de landing y exactamente 2 scripts; el guard de salida puede cambiar de ruta. | `npm run build` (guard pasa), `npm run check:budgets`, inspección de `dist/client/index.html`. |
+| `astro.config.ts` | Cambio de adaptador, configuración Cloudflare (`compatibility_date` ≥ `2026-08-04` si lo exige el adapter, assets, env schema), `imageService` explícito y `landingRevealGuard()` intacto. | Alto: `landingRevealGuard()` debe seguir encontrando el HTML de landing y exactamente 2 scripts; el guard de salida puede cambiar de ruta. | `npm run build` (guard pasa), `npm run check:budgets`, inspección de `.cloudflare/output/v1/workers/default/assets/index.html`. |
 | `src/lib/env.ts` | Eliminar parse de `import.meta.env` en carga de módulo; lectura runtime vía `astro:env/server` o `cloudflare:workers`, validación Zod al primer uso y memoización por isolate. Añadir `PROFILE_COOKIE_SECRET`. | Alto: fallos de arranque, valores `undefined` en runtime, validación distinta entre dev/build/preview. | `npm run test:profile-cache` cubre env requerido; `npm run test:smoke` y `test:smoke:preview`; prueba negativa sin variable. |
 | `src/lib/profile-cache.ts` | Migrar HMAC a `crypto.subtle` (`HMAC`, `SHA-256`), codificación base64url con APIs Web (`TextEncoder`/`TextDecoder`, `btoa`/`atob`), verificación constante sin `timingSafeEqual`/`Buffer`; funciones `readSessionProfile`/`writeSessionProfile` pasan a `async`; secreto `PROFILE_COOKIE_SECRET` estable. | **Muy alto** (seguridad): falsificación de perfil, invalidación entre isolates, cookies sin flags, cambios de firma. | Nueva prueba `npm run test:profile-cache`; revisión de middleware/callback/verify/signout; `check:guardrails` sin `node:crypto`/`Buffer`. |
 | `src/middleware.ts` | `await readSessionProfile(...)` / `await writeSessionProfile(...)` (y `clearSessionProfile` si cambia a async); sin alterar `PRIVATE_PREFIXES`, redirects, headers ni CSRF. | Alto: sesión/redirects rotos en todas las rutas privadas. | `npm run test:smoke` y `test:smoke:preview` (18 rutas); pruebas de sesión si hay entorno Supabase real. |
@@ -102,7 +104,7 @@ Hoy el proyecto compila la landing como estática y las rutas privadas (`/acceso
 
 ### 4.4 Scripts, CI y presupuestos
 
-- Crear un helper (p. ej. `scripts/lib/build-output.mjs`) que resuelva la salida real del adapter: HTML cliente (`dist/client/index.html` o candidato real), manifiesto/chunks del SSR y Worker. `check-budgets` y `smoke-routes` deben usar la misma fuente de verdad y fallar con mensaje claro si no hay build.
+- Crear un helper (p. ej. `scripts/lib/build-output.mjs`) que resuelva la salida real del adapter: HTML cliente (`.cloudflare/output/v1/workers/default/assets/index.html` o candidato real), manifiesto/chunks del SSR y Worker. `check-budgets` y `smoke-routes` deben usar la misma fuente de verdad y fallar con mensaje claro si no hay build.
 - `check-budgets` conserva exactamente los presupuestos actuales: `/` con 2 scripts, script ≤ 3 KB gzip, JS+CSS inicial ≤ 18 KB, diferido ≤ 130 KB; rutas privadas 120–180 KB; greps de seguridad (`SUPABASE_*`, `service_role`, `supabase-js`, `zod` en cliente). Si el manifiesto SSR no es legible en el output minificado, una integración Astro emitirá un artefacto de manifiesto determinista en `dist/` y el script lo consumirá.
 - `smoke-routes.mjs` sigue descubriendo las 18 rutas de `src/pages/**`, arrancando servidor fresco en puerto libre; en modo `preview` valida el build Cloudflare mediante `astro preview` o el comando soportado por el adapter, sin exigir `dist/server/entry.mjs`.
 - `npm run verify` mantiene el orden: guardrails → check → PGlite → build → budgets → smoke dev → smoke preview. CI conserva los 6 gates y añade el placeholder de `PROFILE_COOKIE_SECRET` (y cualquier variable requerida por el runtime de preview) sin secretos reales.
@@ -149,8 +151,8 @@ npm run check:budgets
 
 ```bash
 npm run check:budgets
-grep -c '<script' dist/client/index.html
-node -e "const h=require('fs').readFileSync('dist/client/index.html','utf8');const head=h.slice(0,h.indexOf('</head>'));const boot=head.indexOf('id=\"vc-theme-boot\"');const css=head.indexOf('rel=\"stylesheet\"');console.log(boot>0&&boot<css?'OK tema primero':'FALLA');process.exit(boot>0&&boot<css?0:1)"
+grep -c '<script' .cloudflare/output/v1/workers/default/assets/index.html
+node -e "const h=require('fs').readFileSync('.cloudflare/output/v1/workers/default/assets/index.html','utf8');const head=h.slice(0,h.indexOf('</head>'));const boot=head.indexOf('id=\"vc-theme-boot\"');const css=head.indexOf('rel=\"stylesheet\"');console.log(boot>0&&boot<css?'OK tema primero':'FALLA');process.exit(boot>0&&boot<css?0:1)"
 ```
 
 ### AC-3 — Entorno runtime en Workers sin secretos en cliente
@@ -159,14 +161,14 @@ node -e "const h=require('fs').readFileSync('dist/client/index.html','utf8');con
 
 - `src/lib/env.ts` no usa `import.meta.env` para obtener `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `APP_URL`, `NODE_ENV` ni `PROFILE_COOKIE_SECRET` en runtime; no hay parse top-level que rompa el arranque/aislamiento del Worker.
 - Los consumidores usan `getEnv()` (sin captura top-level de valores); falta una variable → error que nombra la clave, nunca el valor.
-- El bundle cliente está libre de secretos; `PROFILE_COOKIE_SECRET` solo existe como secreto de Worker/.dev.vars/CI placeholder, nunca en git ni en `dist/client`.
+- El bundle cliente está libre de secretos; `PROFILE_COOKIE_SECRET` solo existe como secreto de Worker/.dev.vars/CI placeholder, nunca en git ni en `.cloudflare/output/v1/workers/default/assets`.
 - `.env.example` documenta todas las variables (incluido `PROFILE_COOKIE_SECRET`) y `.gitignore` ignora `.dev.vars`, `.wrangler/` y `.cloudflare/`.
 
 **Verificación**
 
 ```bash
 npm run check:guardrails
-! grep -RInE "SUPABASE_URL|SUPABASE_ANON_KEY|PROFILE_COOKIE_SECRET|service_role" dist/client
+! grep -RInE "SUPABASE_URL|SUPABASE_ANON_KEY|PROFILE_COOKIE_SECRET|service_role" .cloudflare/output/v1/workers/default/assets
 ! grep -n "import\.meta\.env" src/lib/env.ts
 ```
 
@@ -251,3 +253,60 @@ git status --short
 3. Ejecutar y adjuntar evidencias de AC-1 a AC-6, incluyendo la prueba negativa de `landingRevealGuard` y la medición de tamaño del Worker.
 4. Confirmar en CI los 6 gates en verde y ejecutar `npm run verify` localmente.
 5. Actualizar specs/documentación y marcar el ticket/Issue como implementado solo tras la aprobación y verificación real; el `in-progress` del Issue se mantiene hasta entonces.
+
+
+---
+
+## 8. Resultado de implementación y evidencias (2026-12-18)
+
+> Evidencia local con Node `24.22.3` / npm `11.19.1` en la rama `feat/cloudflare-adapter`
+> (base `7827fe7`). Las variables de prueba son placeholders de CI
+> (`SUPABASE_URL=https://supabase.co`, `SUPABASE_ANON_KEY` ≥ 20, `APP_URL=http://localhost:4321`,
+> `NODE_ENV=production`, `PROFILE_COOKIE_SECRET` ≥ 32); no hay secretos reales en git.
+> No se ejecutó CI remoto ni despliegue real contra Cloudflare/Supabase.
+
+### 8.1 AC-1 — Versiones, adaptador y salida Cloudflare
+
+- `package.json`: `astro ^7.5.2` (instalado `7.5.2`), `@astrojs/cloudflare ^15.0.0` (instalado `15.0.0`), `wrangler ^4.176.0` y `esbuild ^0.28.2` (dev); `@astrojs/node` eliminado de dependencias y de `astro.config.ts`.
+- `cloudflare.config.ts`: Worker `vitalocio`, `compatibilityDate: '2026-12-16'`, `compatibilityFlags: ['nodejs_compat']`, `assets.htmlHandling: 'drop-trailing-slash'`, bindings `secret` para las 5 variables de la app (sin KV/D1/R2/IMAGES; solo `ASSETS` del adaptador). Espejo en `wrangler.jsonc`.
+- `astro.config.ts`: `adapter: cloudflare({ imageService: 'compile' })`, `session: false`, `security: { checkOrigin: true }`, `landingRevealGuard()` intacto y plugin `externalParallaxAssets()` que reescribe modelos ONNX y wasm a URLs versionadas de jsDelivr (ningún `.onnx`/`.wasm` en `assets/`, por el límite de 25 MiB/archivo).
+- `npm run build`: emite `.cloudflare/output/v1/config.json` + `.cloudflare/output/v1/workers/default/assets/` (102 archivos) y `bundle/` (107 archivos); `dist/` no se genera.
+- `scripts/lib/build-output.mjs` es la fuente única de rutas para `check-budgets` y `smoke-routes`; ambos fallan con mensaje claro si falta el build.
+- Estado del Issue: pendiente de CI remoto y despliegue; no se marcó cerrado en GitHub.
+
+### 8.2 AC-2 — Landing y presupuestos
+
+- `npm run check:budgets` (build Cloudflare): `/` con 2 `<script>`, script inline `1.9 KB ≤ 3 KB`, JS+CSS inicial `17.0 KB ≤ 18 KB`, diferido `122.0 KB ≤ 130 KB` (5 chunks); `/acceso` `18.1 KB`; rutas privadas entre `16.6 KB` y `88.3 KB` (presupuestos 120/150/180 KB).
+- Greps de seguridad del cliente (64 archivos): `@supabase/supabase-js`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PROFILE_COOKIE_SECRET`, `service_role`, `"zod"` y `zod/v4` ausentes.
+- `#vc-theme-boot` es el primer `<script>` de `<head>` en el HTML de `/`; el único `import()` diferido es `img-auto-parallax`.
+- Prueba negativa: se inyectó temporalmente `<script is:inline>void 0</script>` en `src/pages/index.astro`; `npm run build` salió con código `1` y `La landing tiene 3 <script>: se permiten exactamente el arranque de tema (#vc-theme-boot) y el reveal + loader diferido.` Fuente revertida y build regenerado.
+
+### 8.3 AC-3 — Entorno runtime y secretos
+
+- `src/lib/env.ts`: sin `import.meta.env` ni parse top-level; `getEnv()` lee `process.env` (disponible en Workers con `nodejs_compat`), valida con Zod (`SUPABASE_URL`, `SUPABASE_ANON_KEY ≥ 20`, `APP_URL` sin barra final, `NODE_ENV`, `PROFILE_COOKIE_SECRET ≥ 32`), memoiza por firma de valores y enumera solo claves en los errores.
+- Consumidores (`middleware.ts`, `supabase.ts`, `api.ts`, layouts privados y rutas de auth) usan `getEnv()` en runtime.
+- `.env.example`, `.gitignore` (`.dev.vars`, `.wrangler/`, `.cloudflare/`) y `.github/workflows/ci.yml` (placeholder `PROFILE_COOKIE_SECRET` y gate `test:profile-cache`) actualizados; `PROFILE_COOKIE_SECRET` no aparece en el bundle cliente.
+- Prueba negativa: archivo temporal `src/lib/tmp-node-only-check.ts` con `node:crypto` + `Buffer`; `npm run check:guardrails` salió con código `1` con dos violaciones `[NODE-ONLY]`. Archivo eliminado; guardrail en verde de nuevo.
+
+### 8.4 AC-4 — Caché de perfil con Web Crypto
+
+- `src/lib/profile-cache.ts` usa `crypto.subtle` HMAC-SHA256 + `crypto.subtle.verify`, `TextEncoder`/`TextDecoder` y base64url con APIs Web; sin `node:crypto`, `Buffer`, `randomBytes`, `createHmac` ni `timingSafeEqual`.
+- `readSessionProfile`/`writeSessionProfile`/`clearSessionProfile` son `async` y todos los llamadores usan `await`; contrato `vc_profile` v2 intacto (TTL 120 s, `uid` ligado, `HttpOnly`, `SameSite=Lax`, `Secure` en producción, `Path=/`).
+- `npm run test:profile-cache`: **40 aserciones PASS** sobre el módulo real bundleado con esbuild (dos bundles simulan isolates), cubriendo firma válida, manipulación de payload/firma, `uid` ajeno, expiración, versión inválida, flags/TTL, secreto corto/ausente y entorno.
+
+### 8.5 AC-5 — Auth, CSRF, cabeceras, smokes y RLS
+
+- `npm run test:smoke` y `npm run test:smoke:preview`: **18/18 rutas + CSRF** en servidores frescos; públicas 200, `/403` 403, privadas redirigiendo a `/acceso`, sin errores Vite/Astro y con `#vc-theme-boot` como primer script donde corresponde.
+- CSRF verificado en preview: `POST /api/auth/signout` con `Origin: https://evil.example` y `Content-Type: application/json` → `403` con `{"ok":false,"error":{"code":"forbidden","message":"Origen no permitido"}}`; con `Origin === APP_URL` → `200` (no rechazado por CSRF). `GET /auth/callback` sin `code` → `400` (`Falta el código de autenticación`).
+- `npm run db:test:pglite`: 13 migraciones aplicadas, **133 PASS / 0 FAIL** (sin cambios SQL/RLS).
+- Documentación de Site URL/Redirect URLs y runtime actualizada en `docs/specs/01`, `02`, `03`, `docs/feature-map.md` y `.env.example`; `grep` sin referencias activas a `@astrojs/node` ni `dist/server/entry.mjs` fuera de este ticket.
+
+### 8.6 AC-6 — `verify`, CI, límites y coste
+
+- `npm run verify` completo en verde: `check:guardrails` → `check` (0 errores/0 warnings/0 hints; 121 archivos) → `test:profile-cache` (40) → `db:test:pglite` (133/133) → `build` → `check:budgets` → `test:smoke` (18/18 + CSRF) → `test:smoke:preview` (18/18 + CSRF).
+- Tamaño medido del build Cloudflare:
+  - Worker (`bundle/`): **107 archivos**, **3,045,189 B ≈ 2.90 MiB sin comprimir**, **721,751 B ≈ 0.69 MiB gzip**, archivo máximo `virtual_astro_middleware.mjs` (795,076 B).
+  - Assets estáticos (`assets/`): **102 archivos**, **3,706,703 B ≈ 3.54 MiB sin comprimir**, **2,661,223 B ≈ 2.54 MiB gzip**, archivo máximo `favicon.svg` (888,915 B).
+- Límites vigentes de Cloudflare Workers Free consultados el 2026-12-18: 100,000 peticiones/día; CPU **10 ms por petición** (Paid: 5 min); memoria 128 MB; 64 variables de entorno/Worker; Worker **64 MiB sin comprimir** (no hay límite de tamaño comprimido); Static Assets **20,000 archivos** y **25 MiB/archivo**; arranque ≤ 1 s. El build entra holgadamente en tamaño, archivos y límites de assets; no se contrata ni asume plan pago.
+- **Riesgo operativo de CPU:** el plan Free limita a 10 ms de CPU por petición y la documentación de Cloudflare señala que SSR/autenticación suelen consumir 10–20 ms. El bundle cabe en Free, pero la CPU real de SSR debe medirse en Cloudflare Observability tras el primer despliegue; si supera 10 ms de forma sostenida, se debe pausar y pedir aprobación humana antes de pasar a Workers Paid.
+- Pendiente para cierre definitivo del Issue: ejecutar CI en GitHub (workflow actualizado) y desplegar con `cf deploy` configurando secretos del Worker y Site URL/Redirect URLs de Supabase Auth.

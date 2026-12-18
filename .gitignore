@@ -1,3 +1,6 @@
+.cloudflare/
+.wrangler/
+.dev.vars
 node_modules/
 dist/
 .astro/
