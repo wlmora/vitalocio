@@ -19,7 +19,7 @@ const envSchema = z.object({
   SUPABASE_URL: z.url(),
   SUPABASE_ANON_KEY: z.string().min(20),
   APP_URL: z.url().transform((value) => value.replace(/\/+$/, '')),
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('production'),
   PROFILE_COOKIE_SECRET: z.string().min(32),
 });
 
