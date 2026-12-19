@@ -147,7 +147,7 @@ const subtitle =
             </h1>
             <p class="text-body text-text-secondary">{subtitle}</p>
 
-            <form id="otp-form" class="acceso__form" method="post">
+            <form id="otp-form" class="acceso__form" method="post" novalidate>
               <input type="hidden" name="next" value={next} />
 
               <div class="acceso-field">
@@ -193,8 +193,8 @@ const subtitle =
             <p
               id="status"
               class="acceso__status"
-              role="status"
-              aria-live="polite"
+              role="alert"
+              aria-live="assertive"
               aria-atomic="true"
               data-tone={initialError ? 'error' : undefined}
             >
@@ -365,7 +365,7 @@ const subtitle =
 
   type PostResult<T> =
     | { status: 'ok'; data: T }
-    | { status: 'http'; code: number }
+    | { status: 'http'; code: number; message?: string }
     | { status: 'network' };
 
   const form = document.querySelector<HTMLFormElement>('#otp-form');
@@ -384,9 +384,38 @@ const subtitle =
     let resendLeft = 0;
     let timerId = 0;
 
+    const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+
+    // El teclado móvil suele añadir espacios finales y mayúsculas: normalizar
+    // ANTES de validar el correo (en servidor Zod hace lo mismo antes de email).
+    const normalizeEmail = (value: string): string => value.trim().toLowerCase();
+
     const setStatus = (message: string, tone: 'info' | 'error' | 'ok'): void => {
       statusEl.textContent = message;
       statusEl.dataset.tone = tone;
+    };
+
+    const syncSubmitButton = (): void => {
+      if (submitBtn) submitBtn.disabled = busy;
+      form.setAttribute('aria-busy', busy ? 'true' : 'false');
+      submitLabel.textContent = busy
+        ? 'Enviando…'
+        : step === 'email'
+          ? 'Enviar código'
+          : 'Verificar código';
+    };
+
+    const setBusy = (value: boolean): void => {
+      busy = value;
+      syncSubmitButton();
+    };
+
+    const errorMessageFromBody = (body: unknown): string | undefined => {
+      if (typeof body !== 'object' || body === null) return undefined;
+      const error = (body as { error?: unknown }).error;
+      if (typeof error !== 'object' || error === null) return undefined;
+      const message = (error as { message?: unknown }).message;
+      return typeof message === 'string' && message.trim() ? message : undefined;
     };
 
     const post = async <T,>(path: string, payload: unknown): Promise<PostResult<T>> => {
@@ -396,28 +425,52 @@ const subtitle =
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
+          credentials: 'same-origin',
         });
       } catch {
         return { status: 'network' };
       }
-      if (!response.ok) return { status: 'http', code: response.status };
+
+      let body: unknown;
       try {
-        const body = (await response.json()) as Envelope<T>;
-        return body.ok ? { status: 'ok', data: body.data } : { status: 'http', code: response.status };
+        body = await response.json();
       } catch {
-        return { status: 'network' };
+        body = null;
       }
+
+      if (!response.ok) {
+        return {
+          status: 'http',
+          code: response.status,
+          message: errorMessageFromBody(body),
+        };
+      }
+      const envelope = body as Envelope<T> | null;
+      if (envelope?.ok === true) return { status: 'ok', data: envelope.data };
+      return { status: 'http', code: response.status };
     };
 
     const serverMessage = (result: PostResult<unknown>, fallback: string): string => {
-      if (result.status === 'network') return 'No pudimos contactar al servidor. Inténtalo de nuevo.';
-      if (result.status === 'http' && result.code >= 500) {
-        return 'No pudimos contactar al servidor. Inténtalo de nuevo.';
+      if (result.status === 'network') {
+        return 'No pudimos contactar al servidor. Revisa tu conexión e inténtalo de nuevo.';
+      }
+      if (result.status === 'http') {
+        if (result.code === 429) {
+          return 'Demasiados intentos. Espera un momento antes de intentarlo de nuevo.';
+        }
+        if (result.code === 403) {
+          return 'No pudimos validar esta solicitud. Recarga la página e inténtalo de nuevo.';
+        }
+        if (result.code >= 500) {
+          return 'No pudimos contactar al servidor. Inténtalo de nuevo.';
+        }
+        if (result.code === 400 && result.message) return result.message;
       }
       return fallback;
     };
 
     const startResendCountdown = (): void => {
+      window.clearInterval(timerId);
       resendLeft = 60;
       resendBtn.hidden = false;
       resendBtn.disabled = true;
@@ -434,11 +487,27 @@ const subtitle =
       }, 1000);
     };
 
+    /** Valida el correo ya normalizado y lo devuelve; si no, muestra el error. */
+    const readEmail = (): string | null => {
+      const email = normalizeEmail(emailInput.value);
+      emailInput.value = email;
+      if (!email || !emailInput.checkValidity()) {
+        emailInput.setAttribute('aria-invalid', 'true');
+        setStatus('Escribe un correo electrónico válido e inténtalo de nuevo.', 'error');
+        emailInput.focus();
+        return null;
+      }
+      emailInput.removeAttribute('aria-invalid');
+      return email;
+    };
+
     /** Pide el código. Devuelve `true` si Supabase lo aceptó (siempre genérico). */
     const requestOtp = async (): Promise<boolean> => {
-      emailInput.removeAttribute('aria-invalid');
+      const email = readEmail();
+      if (email === null) return false;
+
       const result = await post<{ sent: boolean }>('/api/auth/otp', {
-        email: emailInput.value.trim(),
+        email,
         next: nextInput?.value,
       });
       if (result.status !== 'ok') {
@@ -454,7 +523,6 @@ const subtitle =
       step = 'token';
       tokenWrap.hidden = false;
       tokenInput.required = true;
-      submitLabel.textContent = 'Verificar código';
       tokenInput.focus();
       startResendCountdown();
       setStatus('Si el correo existe, enviamos un código de 6 dígitos. Revísalo e introdúcelo aquí.', 'info');
@@ -462,8 +530,10 @@ const subtitle =
     };
 
     const verifyOtp = async (token: string): Promise<void> => {
+      const email = normalizeEmail(emailInput.value);
+      emailInput.value = email;
       const result = await post<{ redirectTo: string }>('/api/auth/verify', {
-        email: emailInput.value.trim(),
+        email,
         token,
         next: nextInput?.value,
       });
@@ -493,17 +563,14 @@ const subtitle =
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       if (busy) return;
-      busy = true;
-      const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-      if (submitBtn) submitBtn.disabled = true;
+      setBusy(true);
 
       void (async () => {
         try {
           if (step === 'email') await requestOtp();
           else await verifyOtp(tokenInput.value.trim());
         } finally {
-          busy = false;
-          if (submitBtn) submitBtn.disabled = false;
+          setBusy(false);
         }
       })();
     });
@@ -512,12 +579,17 @@ const subtitle =
       emailInput.removeAttribute('aria-invalid');
     });
 
+    emailInput.addEventListener('blur', () => {
+      emailInput.value = normalizeEmail(emailInput.value);
+    });
+
     tokenInput.addEventListener('input', () => {
       tokenInput.removeAttribute('aria-invalid');
     });
 
     resendBtn.addEventListener('click', () => {
-      if (resendBtn.disabled) return;
+      if (resendBtn.disabled || busy) return;
+      resendBtn.disabled = true;
       void (async () => {
         const sent = await requestOtp();
         if (!sent) resendBtn.disabled = false;

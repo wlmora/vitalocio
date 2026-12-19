@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
-export const emailSchema = z.email().max(254).transform((v) => v.trim().toLowerCase());
+// Sanea espacios/mayúsculas del teclado móvil ANTES de validar el correo.
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email()
+  .max(254);
 
 export const otpRequestSchema = z.object({
   email: emailSchema,

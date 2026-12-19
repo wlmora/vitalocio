@@ -75,19 +75,52 @@ export class ApiHttpError extends Error {
 }
 
 /**
- * Validación CSRF de mutaciones (spec 02 §12.1): el `Origin`, cuando existe,
- * debe ser `APP_URL`; `Sec-Fetch-Site`, cuando existe, `same-origin` o `none`.
- * Lanza `ApiHttpError('forbidden')` si algo no cuadra.
+ * Validación CSRF de mutaciones (spec 02 §12.1): el `Origin`, cuando existe y
+ * no es opaco, debe ser `APP_URL`; `Sec-Fetch-Site`, cuando existe, debe ser
+ * `same-origin` o `none`.
+ *
+ * Navegadores móviles/WebViews pueden omitir `Origin` o enviarlo como `null`
+ * en un `POST` same-origin. En ese caso se acepta solo si `Sec-Fetch-Site`
+ * confirma `same-origin` o, como respaldo, el `Referer` pertenece a
+ * `APP_URL`. Cualquier señal contradictoria (`Origin` distinto, `Referer`
+ * cross-site o `Sec-Fetch-Site` cross-site) sigue lanzando `forbidden`.
  */
 export function assertSameOrigin(request: Request): void {
   const env = getEnv();
   const origin = request.headers.get('Origin');
-  if (origin !== null && origin !== env.APP_URL) {
+  const site = request.headers.get('Sec-Fetch-Site');
+  const referer = request.headers.get('Referer');
+
+  // Un Origin explícito y distinto de APP_URL nunca se permite (incluido si
+  // Sec-Fetch-Site dice same-origin: defensa en profundidad).
+  if (origin !== null && origin !== 'null' && origin !== env.APP_URL) {
+    throw new ApiHttpError('forbidden', 'Origen no permitido');
+  }
+  if (site !== null && site !== 'same-origin' && site !== 'none') {
     throw new ApiHttpError('forbidden', 'Origen no permitido');
   }
 
-  const site = request.headers.get('Sec-Fetch-Site');
-  if (site !== null && site !== 'same-origin' && site !== 'none') {
+  if (origin === env.APP_URL) return;
+
+  // Origin ausente o `null`: validar el respaldo sin abrir CSRF cross-site.
+  let refererOrigin: string | null = null;
+  if (referer !== null) {
+    try {
+      refererOrigin = new URL(referer).origin;
+    } catch {
+      refererOrigin = null;
+    }
+  }
+  const appOrigin = new URL(env.APP_URL).origin;
+  const refererMatches = referer !== null && refererOrigin === appOrigin;
+  if (referer !== null && !refererMatches) {
+    throw new ApiHttpError('forbidden', 'Origen no permitido');
+  }
+
+  // `Origin: null` explícito exige una prueba de same-origin (Fetch Metadata
+  // o Referer). Su ausencia junto con `Referer` válido se acepta; sin ninguna
+  // cabecera se conserva la compatibilidad con clientes same-origin antiguos.
+  if (origin === 'null' && site !== 'same-origin' && !refererMatches) {
     throw new ApiHttpError('forbidden', 'Origen no permitido');
   }
 }
