@@ -4,9 +4,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import type { AstroIntegration } from 'astro';
+import cloudflare from '@astrojs/cloudflare';
 import sitemap from '@astrojs/sitemap';
 import vue from '@astrojs/vue';
-import node from '@astrojs/node';
 import tailwindcss from '@tailwindcss/vite';
 import { siteConfig } from './src/data/site';
 
@@ -167,13 +167,55 @@ function landingRevealGuard(): AstroIntegration {
   };
 }
 
+const IMG_AUTO_PARALLAX_CDN = 'https://cdn.jsdelivr.net/npm/img-auto-parallax@0.3.3/models/';
+const ONNX_RUNTIME_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
+
+/**
+ * Cloudflare Workers Static Assets rechaza archivos de más de 25 MiB por
+ * asset. `img-auto-parallax` referencia por `new URL(..., import.meta.url)` el
+ * modelo ONNX (~19 MB), el modelo opcional FastDepth (~5 MB) y el wasm de
+ * ONNX Runtime (~28 MB), que Vite copiaría a `assets/_astro/`. Se reescriben a
+ * URLs externas versionadas (CDN de jsDelivr) antes de que Vite analice los
+ * assets; el runtime se configura con el mismo `wasmPaths` en la landing.
+ */
+function externalParallaxAssets() {
+  return {
+    name: 'vitalocio-external-parallax-assets',
+    enforce: 'pre' as const,
+    transform(code: string) {
+      let next = code;
+      next = next.replace(
+        /new URL\(\s*(["'])\.\.\/models\/depth-anything-v2-small-q4f16\.onnx\1\s*,\s*import\.meta\.url\s*\)/g,
+        JSON.stringify(`${IMG_AUTO_PARALLAX_CDN}depth-anything-v2-small-q4f16.onnx`),
+      );
+      next = next.replace(
+        /new URL\(\s*(["'])\.\.\/models\/fastdepth-320x256\.onnx\1\s*,\s*import\.meta\.url\s*\)/g,
+        JSON.stringify(`${IMG_AUTO_PARALLAX_CDN}fastdepth-320x256.onnx`),
+      );
+      next = next.replace(
+        /new URL\(\s*(["'])ort-wasm-simd-threaded\.asyncify\.wasm\1\s*,\s*import\.meta\.url\s*\)\.href/g,
+        `new URL(${JSON.stringify(`${ONNX_RUNTIME_CDN}ort-wasm-simd-threaded.asyncify.wasm`)}).href`,
+      );
+      if (next !== code) return { code: next, map: null };
+      return null;
+    },
+  };
+}
+
 export default defineConfig({
   site: siteConfig.url,
   output: 'static',
   trailingSlash: 'never',
   // SSR bajo demanda: la landing sigue prerenderizada y cada ruta privada
   // declara `export const prerender = false` (spec 02 §10.3).
-  adapter: node({ mode: 'standalone' }),
+  adapter: cloudflare({
+    // Optimización de imágenes en build con Sharp y entrega estática desde
+    // ASSETS: no requiere el binding IMAGES de Cloudflare en runtime.
+    imageService: 'compile',
+  }),
+  // La app usa cookies Supabase propias, no Astro Sessions: evitar el binding
+  // KV `SESSION` innecesario en Workers.
+  session: false,
   integrations: [
     sitemap({
       // Excluye rutas privadas y utilitarias del sitemap.
@@ -194,6 +236,6 @@ export default defineConfig({
   // menú lateral). `prefetchAll` queda en false: la landing no precarga nada.
   prefetch: { defaultStrategy: 'hover' },
   vite: {
-    plugins: [tailwindcss()],
+    plugins: [externalParallaxAssets(), tailwindcss()],
   },
 });

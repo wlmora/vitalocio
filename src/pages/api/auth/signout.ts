@@ -19,7 +19,7 @@ export const POST: APIRoute = apiRoute(async (context) => {
   if (error) console.warn('[auth/signout]', error.message);
 
   // La caché de perfil se descarta de inmediato al cerrar sesión.
-  clearSessionProfile(context.cookies);
+  await clearSessionProfile(context.cookies);
 
   return apiSuccess({ redirectTo: '/acceso' });
 });

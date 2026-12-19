@@ -6,6 +6,7 @@
 > **Ámbito:** fundación técnica, sistema de diseño, shell de layout, Hero, banda Manifesto y UI Kit.  
 > **Decisiones incorporadas:** D1 a D10 auditadas y aprobadas; activos reales y respuestas a §18 incorporados.
 > **Cambios 1.3:** activos reales mapeados y verificados, pilares omitidos en `brand.ts`, respuestas de §18 cerradas y corrección de tres riesgos de contraste (badges, bordes de control y scrims del Header/Hero).
+> **Nota T-003 (2026-12-18):** el runtime vigente es Cloudflare Workers + Static Assets (`@astrojs/cloudflare`); el build escribe en `.cloudflare/output/v1/workers/default/{assets,bundle}` y `dist/` ya no se genera. Las rutas de salida de esta spec reflejan ese layout.
 
 ---
 
@@ -87,7 +88,7 @@ Estas decisiones no amplían el alcance funcional; concretan puntos que D1–D10
 
 1. La raíz del repositorio es la raíz de Astro; `nebulous-nova/` es un scaffold temporal que se elimina tras la migración.
 2. El dominio de producción será `https://vitalocio.com` (sin `www`), con redirección de `www` a apex en el hosting/DNS.
-3. El sitio se desplegará como estático (`dist/`), sin adaptador SSR en esta fase.
+3. El sitio se desplegará como estático con assets en `.cloudflare/output/v1/workers/default/assets/` (runtime Cloudflare Workers + Static Assets; en la fase inicial de la landing no había rutas SSR).
 4. El correo de contacto, teléfono y datos legales aún no están confirmados; no se inventarán en la interfaz.
 5. El contenido en español (`es-CO`) es el único idioma de la primera fase.
 6. Los cuatro logotipos oficiales y los dos WebP del Hero son los definitivos para esta entrega.
@@ -269,10 +270,10 @@ Carpetas futuras, no creadas en esta fase:
 
 ### 5.3 Modelo de renderizado
 
-- **Landing y UI Kit:** SSG. Astro genera HTML estático en `dist/`. No hay `prerender = false` en esta fase.
+- **Landing y UI Kit:** SSG. Astro genera HTML estático en `.cloudflare/output/v1/workers/default/assets/`. No hay `prerender = false` en esta fase.
 - **JavaScript de landing:** ≤ 3 KB gzip inicial (dos scripts inline: arranque de tema `#vc-theme-boot` + reveal con loader diferido de `img-auto-parallax`) + ≤ 130 KB gzip diferidos (el chunk del WebComponent tras idle). No se usan directivas `client:*`, analítica ni scripts de terceros.
 - **UI Kit:** puede incluir un script inline pequeño para el selector de tema; ese JavaScript no se comparte con la landing.
-- **Vue:** la dependencia y la configuración quedan preparadas, pero la integración `@astrojs/vue` no se registra en `astro.config.ts` hasta que exista la primera isla real. Astro incluye el entrypoint cliente de cada renderer en el bundle aunque no haya islas, por lo que registrarla ahora emitiría un chunk de Vue sin uso. Verificado: sin renderers, `dist/` no contiene archivos `.js`.
+- **Vue:** la dependencia y la configuración quedan preparadas, pero la integración `@astrojs/vue` no se registra en `astro.config.ts` hasta que exista la primera isla real. Astro incluye el entrypoint cliente de cada renderer en el bundle aunque no haya islas, por lo que registrarla ahora emitiría un chunk de Vue sin uso. Verificado en la fase sin renderers: la salida de assets (hoy `.cloudflare/output/v1/workers/default/assets/`) no contenía archivos `.js`.
 - **SSR futuro:** cuando existan portales privados, se añadirá un adaptador y rutas con `prerender = false`; la landing seguirá siendo estática.
 
 ### 5.4 Límites de futuro
@@ -433,8 +434,8 @@ Notas:
 | `npm ci` | instalación reproducible | lockfile consistente. |
 | `npm run dev` | desarrollo | sin errores en consola. |
 | `npm run check` | tipos y `.astro` | 0 errores. |
-| `npm run build` | build estático | genera `dist/` sin errores. |
-| `npm run preview` | revisión local del build | sirve el resultado estático. |
+| `npm run build` | build Cloudflare Workers/Assets | genera `.cloudflare/output/v1/` sin errores. |
+| `npm run preview` | revisión local del build | sirve el resultado con `astro preview` (workerd) sobre `.cloudflare/output/v1/`. |
 
 No se añaden ESLint, Prettier o Vitest en esta fase. Si se incorporan, será con una spec propia para no ampliar el alcance silenciosamente.
 
@@ -1400,7 +1401,7 @@ Los presupuestos son criterios de aceptación, no estimaciones. Si un asset los 
 - La landing no incluye `client:*`, `ViewTransitions`, scripts de terceros ni analítica. Sus dos `<script>` son `#vc-theme-boot` (inline, bloqueante, solo aplica `vc-theme` antes del primer pintado) y el reveal inline con `IntersectionObserver` (estados ocultos bajo `html.js-reveal`, visibles sin JS o con `prefers-reduced-motion`).
 - El script del UI Kit se carga solo en esa ruta.
 - La integración `landingRevealGuard` retira el chunk de prefetch y falla el build si la landing no tuviera exactamente esos dos `<script>` o si el reveal no contuviera `IntersectionObserver`.
-- Verificar en `dist/` que `index.html` no referencia chunks JS externos de la landing (el reveal va inline) y que el runtime de Vue no se envía sin islas. La integración `@astrojs/vue` se registra solo al añadir la primera isla.
+- Verificar en `.cloudflare/output/v1/workers/default/assets/` que `index.html` no referencia chunks JS externos de la landing (el reveal va inline) y que el runtime de Vue no se envía sin islas. La integración `@astrojs/vue` se registra solo al añadir la primera isla.
 
 ### 13.5 Caching y despliegue (checklist de hosting)
 
@@ -1496,7 +1497,7 @@ El smoke HTTP (`scripts/smoke-routes.mjs`) arranca su propio servidor en un puer
 | Zoom | 200% y reflow a 320 px. |
 | Red | Slow 4G; fuentes bloqueadas para ver fallback. |
 | SEO | `view-source`, canonical, OG, `robots.txt`, sitemap, noindex del UI Kit. |
-| Build | `dist/client/index.html` con exactamente 2 `<script>` (`#vc-theme-boot` inline + reveal); el único `import()` dinámico del reveal resuelve al chunk de `img-auto-parallax`; `dist/ui-kit/index.html` con noindex. |
+| Build | `.cloudflare/output/v1/workers/default/assets/index.html` con exactamente 2 `<script>` (`#vc-theme-boot` inline + reveal); el único `import()` dinámico del reveal resuelve al chunk de `img-auto-parallax`; `.cloudflare/output/v1/workers/default/assets/ui-kit/index.html` con noindex. |
 
 ### 15.3 Greps de control
 
@@ -1536,10 +1537,10 @@ Los resultados deben ser cero o estar justificados en un comentario de revisión
 
 - [ ] `npm run check:guardrails` termina sin violaciones (incluidos imports relativos existentes).
 - [ ] `npm run check` termina con 0 errores.
-- [ ] `npm run build` termina con éxito y genera `dist/`.
+- [ ] `npm run build` termina con éxito y genera `.cloudflare/output/v1/`.
 - [ ] `npm run test:smoke` y `npm run test:smoke:preview` pasan sobre todas las rutas descubiertas.
 - [ ] La landing no hidrata componentes: su JS inicial son dos scripts inline (`#vc-theme-boot` + reveal, < 3 KB gzip) y su único chunk diferido es `img-auto-parallax` (≤ 130 KB gzip, tras `load` + idle).
-- [ ] `dist/client/index.html` tiene exactamente 2 `<script>` y ningún chunk JS externo en el HTML.
+- [ ] `.cloudflare/output/v1/workers/default/assets/index.html` tiene exactamente 2 `<script>` y ningún chunk JS externo en el HTML.
 - [ ] El UI Kit está `noindex` por meta, robots y sitemap.
 - [ ] El dominio canónico es `https://vitalocio.com` en canonical, OG, sitemap y robots.
 - [ ] El tema sigue al sistema y `.light` / `.dark` funcionan sin FOUC.
@@ -1572,10 +1573,10 @@ Verificaciones automáticas ejecutadas en la raíz del proyecto tras la revisió
 | `node -v` / `npm -v` | `v24.22.3` / `11.19.1` |
 | `npm run check` | 0 errores, 0 warnings, 0 hints (18 archivos). |
 | `npm run build` | Éxito; 2 páginas + `robots.txt` + sitemap. |
-| `dist/` con chunks JS | Landing: solo `img-auto-parallax` (diferido); islas Vue en rutas privadas. |
-| `<script>` en `dist/index.html` | Dos scripts inline: `#vc-theme-boot` (tema) + reveal/loader de `img-auto-parallax`. |
-| `<script>` en `dist/ui-kit/index.html` | Solo el selector de tema inline. |
-| `dist/ui-kit/index.html` | `noindex, nofollow`; excluido del sitemap y de `robots.txt`. |
+| `.cloudflare/output/v1/workers/default/assets/` con chunks JS | Landing: solo `img-auto-parallax` (diferido); islas Vue en rutas privadas. |
+| `<script>` en `.cloudflare/output/v1/workers/default/assets/index.html` | Dos scripts inline: `#vc-theme-boot` (tema) + reveal/loader de `img-auto-parallax`. |
+| `<script>` en `.cloudflare/output/v1/workers/default/assets/ui-kit/index.html` | Solo el selector de tema inline. |
+| `.cloudflare/output/v1/workers/default/assets/ui-kit/index.html` | `noindex, nofollow`; excluido del sitemap y de `robots.txt`. |
 | Sitemap | Solo `https://vitalocio.com/`. |
 | Canonical / OG / Twitter | Absolutos sobre `https://vitalocio.com`; OG `1200×630`. |
 | Favicons | `favicon.svg` y `favicon.ico` servidos con HTTP 200 sin cambios. |

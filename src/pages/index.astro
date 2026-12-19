@@ -104,8 +104,12 @@ import { siteConfig } from '../data/site';
     if (parallax) {
       const bootParallax = (): void => {
         const start = (): void => {
-          void import('img-auto-parallax/define')
-            .then(() => {
+          void import('img-auto-parallax')
+            .then((parallaxRuntime) => {
+              parallaxRuntime.configure({
+                wasmPaths: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/',
+              });
+              parallaxRuntime.defineImgAutoParallax();
               const isNarrow = window.matchMedia('(max-width: 47.999rem)').matches;
               const src = parallax.dataset[isNarrow ? 'mobileSrc' : 'desktopSrc'];
               if (src) parallax.setAttribute('src', src);

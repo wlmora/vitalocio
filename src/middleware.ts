@@ -71,7 +71,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // `ensure_profile()` solo se ejecuta si no hay una copia firmada vigente
     // para este `user.id`: en navegaciones seguidas el panel ahorra un
     // round-trip por clic (además de los que ya elimina el prefetch).
-    const cached = readSessionProfile(context.cookies, user.id);
+    const cached = await readSessionProfile(context.cookies, user.id);
     if (cached) {
       context.locals.profile = cached;
     } else {
@@ -79,11 +79,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
       if (data) {
         const profile = toSessionProfile(data);
         context.locals.profile = profile;
-        writeSessionProfile(context.cookies, user.id, profile);
+        await writeSessionProfile(context.cookies, user.id, profile);
       }
     }
   } else {
-    clearSessionProfile(context.cookies);
+    await clearSessionProfile(context.cookies);
   }
 
   // Toda respuesta privada lleva las cabeceras de Supabase y las de seguridad.

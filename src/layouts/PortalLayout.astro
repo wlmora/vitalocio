@@ -16,7 +16,7 @@ import {
   LogOut,
   Menu,
 } from '@lucide/astro';
-import { env } from '../lib/env';
+import { getEnv } from '../lib/env';
 import { siteConfig } from '../data/site';
 
 /**
@@ -52,7 +52,7 @@ const displayName = profile
 const email = profile?.email ?? '';
 
 const pathname = Astro.url.pathname;
-const canonical = new URL(pathname, env.APP_URL).href;
+const canonical = new URL(pathname, getEnv().APP_URL).href;
 const pageTitle = `${title} — Mi espacio — ${siteConfig.name}`;
 
 interface NavEntry {

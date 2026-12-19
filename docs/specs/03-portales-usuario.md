@@ -1,8 +1,8 @@
 # 03 — Portales de Usuario y Autogestión
 
 > **Estado:** Fase 1C — implementada y verificada (133/133 PASS PGlite, presupuestos en verde)
-> **Versión:** 1.0
-> **Fecha:** 2026-12-08
+> **Versión:** 1.1
+> **Fecha:** 2026-12-08 (actualización runtime Cloudflare T-003: 2026-12-18)
 > **Ámbito:** Fase 1C — portales de autogestión para `role = 'user'`, captura de intención desde el ingreso, RLS y RPCs de autogestión, y portal `/mi-espacio`.
 > **Depende de:** `docs/specs/01-arquitectura-y-sistema-diseno.md` (tokens, temas, shell, presupuestos Zero-JS) y `docs/specs/02-datos-auth-y-admin.md` (esquema 1B, RLS, auth, middleware, contratos y plan incremental).
 > **Fuera de alcance:** pagos reales, pasarela, facturación electrónica, notificaciones por correo/WhatsApp, historia clínica, edición de la landing desde el panel, multi-tenant y tiempo real.
@@ -56,7 +56,7 @@ El resultado es un portal `/mi-espacio` con módulos por categoría, reservas de
 
 ### 2.3 Invariantes que no se negocian
 
-1. `dist/index.html` solo contiene los dos `<script>` inline permitidos (`#vc-theme-boot` + reveal/loader) y ningún chunk JS externo síncrono.
+1. `.cloudflare/output/v1/workers/default/assets/index.html` solo contiene los dos `<script>` inline permitidos (`#vc-theme-boot` + reveal/loader) y ningún chunk JS externo síncrono.
 2. Ninguna clave de Supabase llega al bundle cliente.
 3. Ningún color hexadecimal fuera de `src/styles/global.css`.
 4. Ningún `any`, `@ts-ignore`, `as unknown as` ni `@ts-expect-error`.
@@ -93,10 +93,10 @@ El resultado es un portal `/mi-espacio` con módulos por categoría, reservas de
 | Superficie | Presupuesto | Verificación |
 |---|---|---|
 | `/` | **2 `<script>`** (`#vc-theme-boot` + reveal + loader inline, < 3 KB gzip) + JS + CSS ≤ 18 KB gzip; chunk diferido `img-auto-parallax` ≤ 130 KB gzip | `npm run check:budgets`. |
-| `/acceso` | ≤ **120 KB gzip** | `gzip -c dist/client/.../acceso*.js | wc -c` + CSS. |
+| `/acceso` | ≤ **120 KB gzip** | `gzip -c .cloudflare/output/v1/workers/default/assets/_astro/.../acceso*.js | wc -c` + CSS. |
 | `/mi-espacio` (inicio) | ≤ **120 KB gzip** | SSR sin isla o isla mínima. |
 | Módulos `/mi-espacio/*` | ≤ **180 KB gzip** | Una isla por página como máximo. |
-| Bundle cliente | Sin `@supabase/supabase-js` | `grep -R "@supabase/supabase-js" dist/client`. |
+| Bundle cliente | Sin `@supabase/supabase-js` | `grep -R "@supabase/supabase-js" .cloudflare/output/v1/workers/default/assets`. |
 | `/admin/solicitudes` | ≤ **180 KB gzip** | `IntentsManager` + CSS de la ruta. |
 
 Todo lo anterior se automatiza con `npm run build && npm run check:budgets`
@@ -3901,7 +3901,7 @@ Cada subfase cierra con `npm run check` y `npm run build`. Las que tocan SQL añ
   `/mi-espacio/espacios` 62.5 KB; `/mi-espacio/solicitudes` 55.0 KB;
   `/admin/solicitudes` 65.5 KB (presupuestos 120/120/180/180/150/180 KB).
 - **Bundle cliente:** sin `@supabase/supabase-js`, sin `SUPABASE_SERVICE_ROLE_KEY`
-  y sin `zod` en `dist/client` (54 archivos revisados).
+  y sin `zod` en `.cloudflare/output/v1/workers/default/assets` (ruta actual; entonces `dist/client`, 54 archivos revisados).
 - **Privacidad:** todas las páginas de `/mi-espacio/*` y `/admin/*` con
   `export const prerender = false`; `Cache-Control: private, no-store` aplicado
   por el middleware a `/admin`, `/api/admin`, `/api/auth`, `/api/portal`,
@@ -4188,7 +4188,7 @@ npm run verify          # encadena todos los gates
 
 **Reglas:**
 
-- Sin `@supabase/supabase-js` en `dist/client`.
+- Sin `@supabase/supabase-js` en el bundle cliente (`.cloudflare/output/v1/workers/default/assets`).
 - Sin nuevas dependencias de calendario, fechas o UI.
 - `client:visible` para islas bajo el pliegue; `client:load` solo para la acción principal.
 - Una isla por página, salvo salud (diálogos bajo demanda).
@@ -4199,7 +4199,7 @@ npm run verify          # encadena todos los gates
 el manifiesto de build + el cierre de imports de sus islas (más el renderer de
 Vue), verifica que la landing tenga exactamente 2 `<script>` (`#vc-theme-boot` + reveal con
 `IntersectionObserver`) y hace los greps de §17.3/§17.4 sobre
-`dist/client`. Sale con código 1 ante cualquier incumplimiento.
+`.cloudflare/output/v1/workers/default/assets`. Sale con código 1 ante cualquier incumplimiento.
 
 ### 17.2 Rendimiento de base de datos
 
@@ -4248,10 +4248,10 @@ grep -R "#[0-9a-fA-F]\{3,8\}" src --include='*.astro' --include='*.vue' \
 grep -R "dark:" src --include='*.astro' --include='*.vue' || true
 
 # Sin Supabase en cliente
-grep -R "@supabase/supabase-js" dist/client || true
+grep -R "@supabase/supabase-js" .cloudflare/output/v1/workers/default/assets || true
 
 # Landing sin scripts
-grep -c '<script' dist/index.html
+grep -c '<script' .cloudflare/output/v1/workers/default/assets/index.html
 ```
 
 Estos greps del bundle y de presupuestos están automatizados en
@@ -4282,7 +4282,7 @@ Estos greps del bundle y de presupuestos están automatizados en
 - `/acceso` ≤ 120 KB gzip.
 - `/mi-espacio` ≤ 120 KB gzip.
 - Módulos ≤ 180 KB gzip.
-- Sin `@supabase/supabase-js` en `dist/client`.
+- Sin `@supabase/supabase-js` en el bundle cliente (`.cloudflare/output/v1/workers/default/assets`).
 - Sin nuevas dependencias de calendario, fechas o UI.
 
 ### 18.3 Seguridad

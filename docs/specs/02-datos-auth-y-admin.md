@@ -1,8 +1,8 @@
 # 02 — Datos, Autenticación y Panel del Administrador
 
-> **Estado:** Fase 1B cerrada — QA, accesibilidad, hardening y despliegue documentados (§19)
-> **Versión:** 1.1
-> **Fecha:** 2026-12-03 (cierre: 2026-12-08)
+> **Estado:** Fase 1B cerrada — QA, accesibilidad, hardening y despliegue documentados (§19); runtime migrado a Cloudflare Workers + Static Assets (T-003, 2026-12-18)
+> **Versión:** 1.2
+> **Fecha:** 2026-12-03 (cierre: 2026-12-08; actualización Cloudflare 2026-12-18)
 > **Ámbito:** Fase 1B — cimientos de datos en Supabase, autenticación base y operación completa del `role = 'admin'`.
 > **Depende de:** `docs/specs/01-arquitectura-y-sistema-diseno.md` (sistema de diseño, tokens, shell, SSG Zero-JS).
 > **Fuera de alcance:** portales de autogestión de `role = 'user'` (Fase 1C), pagos reales, notificaciones, datos clínicos.
@@ -15,7 +15,7 @@ La Fase 1B convierte la landing estática en una plataforma operable por el admi
 
 La entrega se apoya en cinco decisiones estructurales:
 
-1. **Astro híbrido controlado.** `output: 'static'` con adaptador `@astrojs/node` (standalone). Solo las rutas privadas (`/acceso`, `/auth/*`, `/api/*`, `/admin/*`) declaran `prerender = false`.
+1. **Astro híbrido controlado.** `output: 'static'` con adaptador `@astrojs/cloudflare` (Cloudflare Workers + Static Assets). Solo las rutas privadas (`/acceso`, `/auth/*`, `/api/*`, `/admin/*`) declaran `prerender = false` y se sirven por SSR en el runtime de Workers.
 2. **Supabase solo en servidor.** No existe cliente Supabase en el navegador. La sesión vive en cookies `HttpOnly`; las islas Vue llaman a endpoints propios del mismo origen.
 3. **RLS como autoridad final.** Toda tabla tiene Row Level Security activa. El rol `admin` tiene acceso total; cualquier otro rol autenticado solo puede leer su propio perfil. `anon` no tiene acceso a ninguna tabla.
 4. **Identidad desacoplada de Auth.** `profiles.id` es un UUID propio; `auth_user_id` es nullable y único. Esto permite perfiles `unclaimed` (invitados, menores, beneficiarios sin cuenta) que conservan su historial cuando reclaman su acceso.
@@ -51,7 +51,7 @@ El resultado es un panel `/admin` completo (usuarios y relaciones, portafolio, e
 
 ### 2.3 Invariantes que no se negocian
 
-1. `dist/index.html` solo contiene los dos `<script>` inline permitidos (`#vc-theme-boot` + reveal/loader) y ningún chunk JS externo síncrono.
+1. `.cloudflare/output/v1/workers/default/assets/index.html` solo contiene los dos `<script>` inline permitidos (`#vc-theme-boot` + reveal/loader) y ningún chunk JS externo síncrono.
 2. Ninguna clave de Supabase llega al bundle cliente.
 3. Ningún color hexadecimal fuera de `src/styles/global.css`.
 4. Ningún `any`, `@ts-ignore` ni `as unknown as`.
@@ -64,7 +64,7 @@ El resultado es un panel `/admin` completo (usuarios y relaciones, portafolio, e
 
 | ID | Decisión | Justificación |
 |---|---|---|
-| **D1** | `output: 'static'` + `@astrojs/node` standalone; rutas privadas con `prerender = false`. | Mantiene la landing prerenderizada y hace portable el despliegue (VPS Oracle/Coolify, Vercel, local). Cambiar de adaptador es un cambio localizado en `astro.config.ts`. |
+| **D1** | `output: 'static'` + `@astrojs/cloudflare` (Workers + Static Assets); rutas privadas con `prerender = false`. | Mantiene la landing prerenderizada con SSR bajo demanda en Workers, sin VPS ni dominio propio inicial. El build escribe `.cloudflare/output/v1/workers/default/{assets,bundle}` y se despliega con la CLI `cf` (`cf deploy`). |
 | **D2** | Registrar `@astrojs/vue` y usar islas `client:load` solo en `/admin` y `/acceso`. | Primera isla real del proyecto. La landing no hidrata nada. Se verifica con grep y con el build. |
 | **D3** | Supabase **solo servidor** (`@supabase/ssr` + `createServerClient`), cookies `HttpOnly`, sin `createBrowserClient`. | Reduce superficie XSS, evita exponer tokens a JS y elimina `@supabase/supabase-js` del bundle de cliente. |
 | **D4** | `profiles.id` UUID propio; `auth_user_id` nullable y único. | Permite `unclaimed` sin cuenta Auth y conserva el mismo `id` (relaciones, reservas, planes) al reclamar. |
@@ -77,21 +77,20 @@ El resultado es un panel `/admin` completo (usuarios y relaciones, portafolio, e
 | **D11** | `timestamptz` + zona IANA `America/Bogota`; formato con `Intl.DateTimeFormat`. | Colombia no tiene DST; se evita drift sin añadir una librería de fechas. |
 | **D12** | Borrado lógico (`suspended`, `archived`, `inactive`, `cancelled`); sin borrado físico desde la UI. | Protege historial de reservas, relaciones y planes. |
 | **D13** | Nuevos tokens semánticos de feedback y superficies interactivas en `global.css`. | El panel necesita errores, acciones destructivas y estados sin hex sueltos. |
-| **D14** | `APP_URL` es la única fuente de URL para Auth, callbacks y canonicals de rutas privadas. | Sin dependencia de dominio propio: `http://localhost:4321`, `*.vercel.app` o subdominio gratuito de Oracle/Coolify. |
+| **D14** | `APP_URL` es la única fuente de URL para Auth, callbacks y canonicals de rutas privadas. | Sin dependencia de dominio propio: `http://localhost:4321` en local o `https://vitalocio.<subdominio>.workers.dev` / dominio propio en producción; Site URL y Redirect URLs de Supabase Auth se derivan de ahí. |
+| **D15** | Entorno de servidor validado en runtime con `getEnv()` (Zod + memoización) y caché de perfil firmada con Web Crypto; `PROFILE_COOKIE_SECRET` es un secreto estable del Worker. | En Workers no se usa `import.meta.env` para secretos ni se captura el entorno en top-level; la caché `vc_profile` (TTL 120 s) es válida entre isolates y un secreto corto/ausente falla sin fallback aleatorio. |
 
 ### 3.1 `APP_URL` y entornos
 
 `APP_URL` se valida con Zod como URL absoluta sin barra final. Ejemplos soportados:
 
 ```dotenv
-# Desarrollo local
+# Desarrollo local (astro dev / astro preview)
 APP_URL=http://localhost:4321
 
-# Vercel (subdominio gratuito)
-APP_URL=https://vitalocio.vercel.app
-
-# VPS Oracle Cloud + Coolify (subdominio gratuito)
-APP_URL=https://vitalocio.<ip-o-dominio-proveido>.sslip.io
+# Cloudflare Workers (subdominio gratuito o dominio propio)
+APP_URL=https://vitalocio.<subdominio>.workers.dev
+APP_URL=https://vitalocio.example.com
 ```
 
 Reglas:
@@ -99,6 +98,8 @@ Reglas:
 - **Auth**: `emailRedirectTo` = `${APP_URL}/auth/callback?next=/admin`.
 - **OAuth**: `redirectTo` = `${APP_URL}/auth/callback?next=/admin`.
 - **Canonical de rutas privadas**: `${APP_URL}${pathname}`; la landing sigue usando `siteConfig.url`.
+- **Supabase Auth**: Site URL = `APP_URL`; Redirect URLs = `${APP_URL}/auth/callback` (y `http://localhost:4321/auth/callback` para local). En producción debe corresponder a la URL pública del Worker.
+- **Cloudflare**: `APP_URL` y el resto de variables se configuran como secretos/variables del Worker (no en git); en local se cargan desde `.dev.vars`.
 - **Open Graph de rutas privadas**: no se emiten (son `noindex`).
 - **Sin `APP_URL`** el arranque falla con un error que enumera la variable faltante, nunca su valor.
 
@@ -1947,45 +1948,39 @@ grant execute on function public.admin_cancel_service_session(uuid, text) to aut
 
 ### 10.1 Variables de entorno
 
-`src/lib/env.ts` valida el entorno **solo en servidor**. Ninguna variable lleva prefijo `PUBLIC_`.
+`src/lib/env.ts` valida el entorno **solo en servidor y en runtime** mediante `getEnv()`: lee `process.env` del Worker/entorno (con `nodejs_compat`), valida con Zod, memoiza el resultado por isolate y no ejecuta ningún parse en top-level ni lee `import.meta.env`. Ninguna variable lleva prefijo `PUBLIC_`.
 
 ```ts
-// src/lib/env.ts
-import { z } from 'zod';
-
+// src/lib/env.ts (resumen)
 const envSchema = z.object({
   SUPABASE_URL: z.url(),
   SUPABASE_ANON_KEY: z.string().min(20),
-  APP_URL: z
-    .url()
-    .transform((value) => value.replace(/\/+$/, '')),
+  APP_URL: z.url().transform((value) => value.replace(/\/+$/, '')),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PROFILE_COOKIE_SECRET: z.string().min(32),
 });
 
-const parsed = envSchema.safeParse(import.meta.env);
-
-if (!parsed.success) {
-  const missing = Object.keys(parsed.error.flatten().fieldErrors).join(', ');
-  throw new Error(`Variables de entorno inválidas o ausentes: ${missing}`);
-}
-
-export const env = parsed.data;
+// getEnv(): lee process.env, valida y memoiza por firma de valores.
+// Si falta o es inválida una variable, lanza un Error enumerando solo las claves afectadas.
 ```
 
 ```dotenv
-# .env.example — versionado, sin valores reales
+# .env.example / .dev.vars — versionado el ejemplo, sin valores reales
 SUPABASE_URL=https://<project-ref>.supabase.co
 SUPABASE_ANON_KEY=<anon-key>
 APP_URL=http://localhost:4321
 NODE_ENV=development
+PROFILE_COOKIE_SECRET=<secreto-aleatorio-de-al-menos-32-caracteres>
 ```
 
 Reglas:
 
-- `.env` está en `.gitignore`; `.env.example` se versiona.
-- No existe `SUPABASE_SERVICE_ROLE_KEY` en la aplicación.
-- El error de arranque enumera claves, nunca valores.
+- `.env`, `.dev.vars`, `.wrangler/` y `.cloudflare/` están en `.gitignore`; `.env.example` se versiona y documenta las 5 variables.
+- En local, `.dev.vars` alimenta `process.env` vía `@astrojs/cloudflare`/`cloudflare.config.ts`; en CI se usan placeholders; en producción son secretos/variables del Worker.
+- No existe `SUPABASE_SERVICE_ROLE_KEY` en la aplicación; el cliente nunca recibe `SUPABASE_URL`, `SUPABASE_ANON_KEY` ni `PROFILE_COOKIE_SECRET` (`npm run check:budgets` lo verifica).
+- El error de validación enumera claves ausentes/inválidas, nunca valores.
 - `APP_URL` no admite barra final; se normaliza.
+- `PROFILE_COOKIE_SECRET` exige al menos 32 caracteres/bytes de entropía y es estable entre isolates; ausente o corto falla sin fallback aleatorio.
 
 ### 10.2 Cliente único de Supabase
 
@@ -1993,10 +1988,11 @@ Reglas:
 // src/lib/supabase.ts
 import { createServerClient } from '@supabase/ssr';
 import type { AstroCookies } from 'astro';
-import { env } from './env';
+import { getEnv } from './env';
 import type { Database } from './database.types';
 
 export function createSupabaseServerClient(cookies: AstroCookies) {
+  const env = getEnv();
   return createServerClient<Database>(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {
     cookies: {
       getAll: () => cookies.getAll().map(({ name, value }) => ({ name, value })),
@@ -2035,41 +2031,49 @@ export function createSupabaseServerClient(cookies: AstroCookies) {
 >    anti-caché de Supabase; como `APIContext` tampoco expone `response`, se
 >    acumulan en un `WeakMap<Request, Headers>` y se aplican con
 >    `applySupabaseCacheHeaders(context, response)` (ver §10.4).
-> 3. `NODE_ENV` defaulta a `import.meta.env.PROD ? 'production' : 'development'`
->    para que la cookie `Secure` sea correcta también en build.
+> 3. `NODE_ENV` se valida en runtime (`development` por defecto) y en producción se configura explícitamente como `production` en el Worker para que `Secure` esté activo; nunca se lee `import.meta.env`.
 
 ### 10.3 `astro.config.ts`
 
 ```ts
 import { defineConfig } from 'astro/config';
+import cloudflare from '@astrojs/cloudflare';
 import sitemap from '@astrojs/sitemap';
 import vue from '@astrojs/vue';
-import node from '@astrojs/node';
 import tailwindcss from '@tailwindcss/vite';
 import { siteConfig } from './src/data/site';
 
 export default defineConfig({
   site: siteConfig.url,
   output: 'static',
-  adapter: node({ mode: 'standalone' }),
+  trailingSlash: 'never',
+  adapter: cloudflare({ imageService: 'compile' }),
+  session: false,
   integrations: [
     sitemap({
       filter: (page) =>
+        !page.includes('/ui-kit') &&
         !page.includes('/admin') &&
         !page.includes('/acceso') &&
-        !page.includes('/auth/') &&
+        !page.includes('/403') &&
+        !page.includes('/auth') &&
         !page.includes('/api/'),
     }),
     vue(),
+    landingRevealGuard(),
   ],
   security: { checkOrigin: true },
-  vite: { plugins: [tailwindcss()] },
+  prefetch: { defaultStrategy: 'hover' },
+  vite: { plugins: [externalParallaxAssets(), tailwindcss()] },
 });
 ```
 
 - `output: 'static'` se conserva: la landing se prerenderiza y cada ruta privada declara `export const prerender = false`.
+- `cloudflare({ imageService: 'compile' })` preoptimiza imágenes en build con Sharp y sirve assets estáticos desde el binding `ASSETS`; no requiere el binding `IMAGES` ni KV `SESSION` (`session: false`).
+- `cloudflare.config.ts` declara el Worker (`compatibilityDate: '2026-12-16'`, `compatibilityFlags: ['nodejs_compat']`, `assets.htmlHandling: 'drop-trailing-slash'`) y bindings `secret` para las 5 variables; `wrangler.jsonc` mantiene el espejo de metadatos.
+- `landingRevealGuard()` retira el prefetch de la landing y exige exactamente 2 `<script>`; `externalParallaxAssets()` reescribe los modelos ONNX y el wasm de ONNX Runtime a jsDelivr porque Workers rechaza assets > 25 MiB.
+- El build emite `.cloudflare/output/v1/workers/default/assets/` y `bundle/`; `dist/` ya no se genera.
 - `security.checkOrigin` protege los `POST` de endpoints propios.
-- Si el hosting final es Vercel, se sustituye solo `node({ mode: 'standalone' })` por el adaptador de Vercel.
 
 ### 10.4 Middleware
 
@@ -2187,13 +2191,17 @@ caché). El middleware guarda una copia mínima del perfil
 (`id`, `role`, `account_status`, `first_name`, `last_name`, `email`) en la
 cookie `vc_profile`:
 
-- **Firma HMAC-SHA256** con un secreto aleatorio por proceso: un usuario no
-  puede fabricarse `role = 'admin'`; el campo `uid` liga la cookie a la
-  sesión de `getUser()` y se compara en tiempo constante.
+- **Firma HMAC-SHA256** con Web Crypto (`crypto.subtle`), sin `node:crypto`
+  ni `Buffer`, usando `PROFILE_COOKIE_SECRET` como secreto estable del
+  Worker (mismo secreto entre isolates): un usuario no puede fabricarse
+  `role = 'admin'`; el campo `uid` liga la cookie a la sesión de
+  `getUser()` y la verificación usa `crypto.subtle.verify`.
 - **`HttpOnly`, `SameSite=Lax`, `Secure` en producción**, `path=/` y
   `maxAge = 120 s`. Un `ensure_profile()` posterior solo refresca la copia.
-- `/auth/callback` y `POST /api/auth/verify` escriben la copia tras el
-  reclamo; `POST /api/auth/signout` y una sesión ausente la borran.
+- `readSessionProfile`, `writeSessionProfile` y `clearSessionProfile` son
+  `async`; `/auth/callback`, `POST /api/auth/verify` y el middleware las
+  esperan con `await`. La cookie conserva versión 2, TTL 120 s,
+  `HttpOnly`, `SameSite=Lax`, `Secure` en producción y `Path=/`.
 - La caché es solo de lectura para el panel: RLS y las políticas de Supabase
   no cambian. Un cambio de rol/nombre tarda como máximo el TTL en reflejarse
   en la navegación.
@@ -2238,7 +2246,7 @@ if (provider !== 'google' && provider !== 'azure') {
 const { data, error } = await supabase.auth.signInWithOAuth({
   provider,
   options: {
-    redirectTo: `${env.APP_URL}/auth/callback?next=/admin`,
+    redirectTo: `${getEnv().APP_URL}/auth/callback?next=/admin`,
     scopes: 'email profile openid',
   },
 });
@@ -2344,7 +2352,7 @@ export const prerender = false;
 - `<meta name="robots" content="noindex, nofollow">`.
 - `Cache-Control: private, no-store`.
 - Excluidas de sitemap y bloqueadas en `robots.txt`.
-- Canonical construido con `new URL(Astro.url.pathname, env.APP_URL)`, no con `siteConfig.url`.
+- Canonical construido con `new URL(Astro.url.pathname, getEnv().APP_URL)`, no con `siteConfig.url`.
 
 ### 11.2 Shell del administrador
 
@@ -3312,8 +3320,8 @@ Cada subfase termina con `npm run check` y `npm run build` en verde. Las que toc
   - Redirect URLs: `${APP_URL}/auth/callback`, `http://localhost:4321/auth/callback`.
   - Email OTP con plantilla en español que incluya `{{ .Token }}` y `{{ .ConfirmationURL }}`.
   - Google OAuth y Azure (`common`) con el callback `https://<ref>.supabase.co/auth/v1/callback`.
-- Definir hosting: Oracle Cloud + Coolify o Vercel (ambos compatibles con `@astrojs/node`/adaptador correspondiente).
-- Crear `.env` local y `.env.example` versionado.
+- Definir hosting: Cloudflare Workers + Static Assets con `@astrojs/cloudflare` (sin VPS ni dominio propio inicial).
+- Crear `.dev.vars` local (ignorado por git) y `.env.example` versionado; en CI se usan placeholders.
 
 **Verificación:** correo OTP recibido; Google y Microsoft redirigen al callback correcto; `APP_URL` sin barra final.
 
@@ -3323,10 +3331,10 @@ Cada subfase termina con `npm run check` y `npm run build` en verde. Las que toc
 
 ```bash
 npm install @supabase/supabase-js @supabase/ssr zod
-npm install -D @astrojs/node supabase vue-tsc
+npm install -D @astrojs/cloudflare supabase vue-tsc wrangler
 ```
 
-Versiones verificadas al 2026-12-03: `@supabase/supabase-js@2.120.0`, `@supabase/ssr@0.12.7`, `zod@4.6.7`, `@astrojs/node@11.1.15`, `supabase@3.5.0`, `vue-tsc@3.3.14`. Node se mantiene en `>=24 <25`.
+Versiones vigentes tras T-003 (2026-12-18): `astro@7.5.2`, `@astrojs/cloudflare@15.0.0`, `@supabase/supabase-js@2.120.0`, `@supabase/ssr@0.12.7`, `zod@4.6.7`, `supabase@3.5.0`, `vue-tsc@3.3.14`, `wrangler@4.176.0`. Node se mantiene en `>=24 <25`.
 
 - Scripts en `package.json`:
   - `db:types`: `supabase gen types typescript --local > src/lib/database.types.ts`
@@ -3363,7 +3371,7 @@ Orden de migraciones:
 
 **Objetivo:** sesión segura y rutas privadas protegidas.
 
-- `astro.config.ts`: `vue()`, `@astrojs/node`, `security.checkOrigin`, filtro de sitemap.
+- `astro.config.ts`: `vue()`, `@astrojs/cloudflare` (Workers + Static Assets), `security.checkOrigin`, filtro de sitemap.
 - `src/middleware.ts` y `src/env.d.ts`.
 - Rutas: `/acceso`, `/auth/callback`, `/api/auth/otp`, `/api/auth/verify`, `/api/auth/oauth/[provider]`, `/api/auth/signout`.
 - Página `403` (`/403` o respuesta directa) con `noindex`.
@@ -3375,7 +3383,7 @@ Orden de migraciones:
 - Anónimo en `/admin` → `302 /acceso?next=%2Fadmin`.
 - Usuario no admin → `403`.
 - Admin → `200`.
-- `dist/index.html` con exactamente 2 `<script>` inline (tema + reveal/loader) y sin chunks JS externos síncronos.
+- `.cloudflare/output/v1/workers/default/assets/index.html` con exactamente 2 `<script>` inline (tema + reveal/loader) y sin chunks JS externos síncronos.
 - Logout limpia cookies y vuelve a `/acceso`.
 
 ### 1B.4 — Shell del administrador y sistema de diseño
@@ -3467,7 +3475,7 @@ Orden de migraciones:
 
 - [ ] `npm ci` instala sin errores.
 - [ ] `npm run check` pasa con 0 errores (Astro + Vue).
-- [ ] `npm run build` genera `dist/` sin errores.
+- [ ] `npm run build` genera la salida de Cloudflare Workers/Assets en `.cloudflare/output/v1/` sin errores.
 - [ ] `supabase db reset` aplica todas las migraciones desde cero.
 - [ ] `supabase test db` pasa la matriz RLS y las reglas de negocio.
 - [ ] Sin `any`, `@ts-ignore` ni casts inseguros en `src/`.
@@ -3476,7 +3484,7 @@ Orden de migraciones:
 
 ### 15.2 Landing y rendimiento
 
-- [ ] `dist/index.html` contiene exactamente 2 `<script>` inline (tema + reveal/loader) y ningún chunk JS externo.
+- [ ] `.cloudflare/output/v1/workers/default/assets/index.html` contiene exactamente 2 `<script>` inline (tema + reveal/loader) y ningún chunk JS externo.
 - [ ] `/` sigue siendo SSG y no consulta Supabase.
 - [ ] `/acceso` ≤ 120 KB gzip; `/admin` ≤ 180 KB gzip.
 - [ ] `@supabase/supabase-js` no aparece en el bundle cliente.
@@ -3526,7 +3534,7 @@ Orden de migraciones:
 | Reclamo por correo con alias o correo compartido. | Perfil incorrecto. | Solo correo verificado; unicidad por `lower(email)`; sin fusión automática; corrección manual por admin. |
 | Concurrencia en aforo, espacio o cupo. | Sobreventa. | `FOR UPDATE` en sesión/actividad/plan; `EXCLUDE` + trigger de espacio; RPCs transaccionales. |
 | Duplicación entre `EXCLUDE` y trigger de espacio. | Doble error o mensajes distintos. | Ambos devuelven códigos mapeados a `space_time_conflict`; el trigger cubre el cruce entre tablas. |
-| `@astrojs/node` no coincide con el hosting elegido. | Build o despliegue falla. | Adaptador aislado en `astro.config.ts`; Vercel solo cambia esa línea. |
+| Cambio de adaptador o requisitos de Workers (bindings/salida). | Build o despliegue falla. | Adaptador aislado en `astro.config.ts` + `cloudflare.config.ts`/`wrangler.jsonc`; `npm run verify` valida build, presupuestos y smoke sobre preview. |
 | TypeScript 6 + `vue-tsc`. | Falsos positivos o incompatibilidad. | Validar en 1B.1; fijar versión; si falla, aislar `check:vue` y reportar. |
 | Scope creep de calendario. | Retraso de 1B. | 1B solo lista/semana; calendario mensual queda para 1C/2. |
 | Datos clínicos o sensibles. | Riesgo legal (Ley 1581). | Prohibido en 1B; solo identificación y contacto; minimización y retención documentadas antes de ampliar. |
@@ -3557,7 +3565,7 @@ Orden de migraciones:
 
 ### 17.3 WhatsApp OTP autoalojado
 
-- WAHA o Evolution API en el VPS (Oracle Cloud + Coolify).
+- WAHA o Evolution API en un servicio externo dedicado (contenedor gestionado fuera del Worker).
 - Canal alternativo de OTP y notificaciones, con opt-in y plantillas aprobadas.
 - Fallback a correo; nunca único canal.
 - **No implementar en 1B.**
@@ -3566,7 +3574,7 @@ Orden de migraciones:
 
 - Centralizar claves de Supabase, SMTP, WhatsApp y proveedores OAuth.
 - Rotación y auditoría de acceso.
-- Integración con el despliegue (Coolify/Vercel) sin secretos en `.env` de producción.
+- Integración con el despliegue (Cloudflare Worker) sin secretos en `.env` ni en git.
 - **No implementar en 1B.**
 
 ### 17.5 Otras capacidades diferidas
@@ -3584,7 +3592,7 @@ Orden de migraciones:
 
 ### 18.1 Decisiones cerradas
 
-1. `@astrojs/node` standalone, portable a Vercel.
+1. `@astrojs/cloudflare` (Workers + Static Assets), desplegable con `cf deploy`; sin VPS ni dominio propio inicial.
 2. Supabase solo servidor con cookies `HttpOnly`.
 3. `service_sessions` como entidad canónica de agenda.
 4. Planes grupales con bolsa compartida.
@@ -3641,14 +3649,14 @@ npm run db:test:pglite # migraciones + reglas de negocio sobre PGlite
 | Verificación | Resultado |
 |---|---|
 | `npm run check` | **0 errores, 0 warnings, 0 hints** (93 archivos) |
-| `npm run build` | Build completo; `dist/client` + `dist/server` generados |
+| `npm run build` | Build completo; `.cloudflare/output/v1/workers/default/{assets,bundle}` generados (sin `dist/`) |
 | `npm run db:test:pglite` | **9 migraciones · 78 aserciones · 78 PASS · 0 FAIL** |
-| `dist/client/index.html` | **2 etiquetas `<script>`** (`#vc-theme-boot` + reveal inline con `IntersectionObserver`), 0 chunks JS externos de la landing |
+| `.cloudflare/output/v1/workers/default/assets/index.html` | **2 etiquetas `<script>`** (`#vc-theme-boot` + reveal inline con `IntersectionObserver`), 0 chunks JS externos de la landing |
 | JS de `/admin/*` | Peor caso acumulado: **111 KB gzip** (suma de todos los chunks del panel) ≤ 180 KB |
 | JS de `/acceso` | Sin chunks externos: solo el módulo inline del flujo OTP, muy por debajo de 120 KB |
-| `@supabase/supabase-js` en cliente | **0 apariciones** en `dist/client` |
-| `zod` en cliente | **0 apariciones** en `dist/client` |
-| `SUPABASE_SERVICE_ROLE_KEY` / `service_role` | **0 referencias** en `src/`, `dist/client` y `dist/server` |
+| `@supabase/supabase-js` en cliente | **0 apariciones** en `.cloudflare/output/v1/workers/default/assets` |
+| `zod` en cliente | **0 apariciones** en `.cloudflare/output/v1/workers/default/assets` |
+| `SUPABASE_SERVICE_ROLE_KEY` / `service_role` | **0 referencias** en `src/` y en el bundle cliente (`.cloudflare/output/v1/workers/default/assets`) |
 | `PUBLIC_*` para Supabase | **0 variables**; `env.ts` se importa solo en servidor |
 
 > El cálculo de `/admin/*` es un **límite superior**: suma todos los chunks del panel (`runtime-dom`, islas y utilidades). Cualquier ruta individual carga un subconjunto menor.
@@ -3743,21 +3751,25 @@ Notas operativas:
 - `npx supabase db push --remote` aplica **solo migraciones nuevas**; en el primer despliegue ejecuta `0001`–`0009` en orden. Usa `--dry-run` antes si hay dudas.
 - `--linked` sigue funcionando en CLI 3.5 pero muestra un aviso de deprecación; el equivalente actual es `--remote`. El comando se mantiene tal cual por compatibilidad con la checklist de 1B.
 - El archivo `src/lib/database.types.ts` **no se edita a mano**: cualquier cambio de esquema exige volver a generarlo.
-- Nunca se versiona `.env`. Las variables de producción se cargan en el hosting: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `APP_URL`, `NODE_ENV=production`. No se define `SUPABASE_SERVICE_ROLE_KEY`.
+- Nunca se versionan `.env` ni `.dev.vars`. En local/CI las variables se cargan desde `.dev.vars`/entorno del proceso; en producción se configura como secretos/variables del Worker: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `APP_URL`, `NODE_ENV=production` y `PROFILE_COOKIE_SECRET` (≥ 32 caracteres, estable entre isolates). No se define `SUPABASE_SERVICE_ROLE_KEY`.
 - En Supabase Auth → URL Configuration: Site URL = `APP_URL`; Redirect URLs = `${APP_URL}/auth/callback` y `http://localhost:4321/auth/callback`.
 - Plantilla de correo OTP en español con `{{ .Token }}` y `{{ .ConfirmationURL }}`.
 - OAuth: Google y Azure con tenant `common`; callback de Supabase `https://<ref>.supabase.co/auth/v1/callback`.
 - Bootstrap del primer admin: iniciar sesión una vez y ejecutar el `update public.profiles …` de §10.6 en el SQL Editor. No existe UI para asignar `role = 'admin'`.
 
-**Despliegue de la aplicación** (adaptador Node standalone):
+**Despliegue de la aplicación** (Cloudflare Workers + Static Assets):
 
 ```bash
-npm ci
+npm ci --include=dev
 npm run build
-node dist/server/entry.mjs   # respeta HOST y PORT del hosting
+# Publicar la Build Output de Cloudflare (.cloudflare/output/v1/)
+cf deploy
 ```
 
-En Vercel solo cambia el adaptador en `astro.config.ts`; el resto del build es idéntico.
+- Instalar la CLI oficial `cf` (`npm install --global cf`) y autenticarse; `wrangler deploy`/`wrangler versions upload` rechazan proyectos con `.cloudflare/output` y remiten a `cf deploy`/`cf previews deploy`.
+- Configurar los secretos/variables del Worker en Cloudflare (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `APP_URL`, `NODE_ENV=production`, `PROFILE_COOKIE_SECRET`) sin commitearlos.
+- El binding de assets (`ASSETS`) lo gestiona el adaptador; no se aprovisionan KV/D1/R2/IMAGES adicionales en este flujo.
+- En local: `astro dev`, `astro build` y `astro preview` usan la salida `.cloudflare/output/v1/` y `.dev.vars` (nodejs_compat en `cloudflare.config.ts`/`wrangler.jsonc`).
 
 **Verificación post-despliegue**:
 
@@ -3765,7 +3777,7 @@ En Vercel solo cambia el adaptador en `astro.config.ts`; el resto del build es i
 2. Usuario sin rol admin → `403` (y `/403` con `Cache-Control: private, no-store`).
 3. Admin activo → `200` en todas las rutas del panel.
 4. `curl -I` sobre cualquier ruta privada confirma `Cache-Control: private, no-store`.
-5. `curl -s $APP_URL/ | grep -c '<script'` → `0`.
+5. `curl -s $APP_URL/ | grep -c '<script'` → `2` (solo `#vc-theme-boot` y reveal/loader inline).
 6. Login con OTP, Google y Microsoft; logout limpia cookies y vuelve a `/acceso`.
 
 ### 19.6 Definition of Done final
@@ -3774,10 +3786,10 @@ En Vercel solo cambia el adaptador en `astro.config.ts`; el resto del build es i
 - [x] `npm run check` sin errores ni warnings.
 - [x] `npm run build` completo.
 - [x] `npm run test:smoke` y `npm run test:smoke:preview` en verde sobre todas las rutas descubiertas (incluidas redirecciones privadas y `/403`).
-- [x] `npm run db:test:pglite` con 78/78 aserciones.
-- [x] `dist/client/index.html` con exactamente 2 `<script>` (`#vc-theme-boot` + reveal inline con `IntersectionObserver`).
+- [x] `npm run db:test:pglite` con 133/133 aserciones.
+- [x] `.cloudflare/output/v1/workers/default/assets/index.html` con exactamente 2 `<script>` (`#vc-theme-boot` + reveal inline con `IntersectionObserver`).
 - [x] `/admin/*` ≤ 180 KB gzip de JS; `/acceso` ≤ 120 KB gzip.
-- [x] Sin `@supabase/supabase-js` ni `zod` en el bundle cliente.
+- [x] Sin `@supabase/supabase-js`, `zod` ni secretos (`SUPABASE_*`, `PROFILE_COOKIE_SECRET`, `service_role`) en el bundle cliente.
 - [x] Sin `any`, `@ts-ignore` ni casts inseguros en `src/`.
 - [x] Sin hex fuera de `src/styles/global.css` (salvo `themeColor` en `src/data/site.ts`, valor de metadato).
 - [x] Sin `service_role` ni claves secretas en el runtime.
@@ -3785,6 +3797,7 @@ En Vercel solo cambia el adaptador en `astro.config.ts`; el resto del build es i
 - [x] CSRF same-origin en todas las mutaciones.
 - [x] Auditoría de accesibilidad y contraste en claro/oscuro.
 - [x] Documentación de despliegue contra Supabase Cloud.
+- [x] Runtime Cloudflare Workers verificado: `getEnv()` en runtime, `vc_profile` con Web Crypto, `test:profile-cache`, presupuestos y smokes en preview.
 - [x] Commit de cierre `chore(fase-1b10): auditoria QA, accesibilidad y cierre de Fase 1B`.
 
 ---

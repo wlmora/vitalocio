@@ -1,7 +1,7 @@
 import type { APIContext, APIRoute } from 'astro';
 import { ZodError } from 'zod';
 import type { ApiError, ApiErrorCode, ApiSuccess } from './api-contract';
-import { env } from './env';
+import { getEnv } from './env';
 
 /**
  * Convenciones de los endpoints `src/pages/api/**` (spec 02 §12.1).
@@ -80,6 +80,7 @@ export class ApiHttpError extends Error {
  * Lanza `ApiHttpError('forbidden')` si algo no cuadra.
  */
 export function assertSameOrigin(request: Request): void {
+  const env = getEnv();
   const origin = request.headers.get('Origin');
   if (origin !== null && origin !== env.APP_URL) {
     throw new ApiHttpError('forbidden', 'Origen no permitido');

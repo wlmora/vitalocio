@@ -6,12 +6,14 @@
  * viejo— y solicita todas las páginas de `src/pages/**`:
  *
  * - `dev` (por defecto): transformación real de Vite + Astro en desarrollo.
- * - `preview`: servidor de producción sobre `dist/` (requiere `npm run build`).
+ * - `preview`: build de producción de Cloudflare Workers + Assets
+ *   (`.cloudflare/output/v1/`, requiere `npm run build`).
  *
  * Falla ante cualquier 5xx, error de resolución de módulos en HTML/logs,
  * página pública que no responda 200 (salvo `/403` = 403), ruta privada que
- * no redirija a `/acceso` sin sesión, o ausencia del arranque de tema en las
- * páginas que lo muestran. Sin dependencias externas.
+ * no redirija a `/acceso` sin sesión, ausencia del arranque de tema en las
+ * páginas que lo muestran o fallo de la guardia CSRF de `POST /api/auth/signout`.
+ * Sin dependencias externas.
  */
 
 import { spawn } from 'node:child_process';
@@ -19,12 +21,14 @@ import { once } from 'node:events';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join, relative, resolve, sep } from 'node:path';
+import { requireCloudflareBuild } from './lib/build-output.mjs';
 
 const ROOT = process.cwd();
 const MODE = process.argv.includes('preview') ? 'preview' : 'dev';
 const ASTRO_BIN = resolve(ROOT, 'node_modules', '.bin', 'astro');
 const PAGES_DIR = resolve(ROOT, 'src', 'pages');
 const UUID_PLACEHOLDER = '00000000-0000-0000-0000-000000000000';
+const APP_URL = (process.env.APP_URL ?? 'http://localhost:4321').replace(/\/+$/, '');
 
 const ERROR_PATTERNS = [
   /Failed to load url/i,
@@ -198,12 +202,71 @@ async function probeRoute(baseUrl, route) {
   return { route, status, failures };
 }
 
+async function probeCsrf(baseUrl) {
+  const failures = [];
+  let status = 0;
+  let body = '';
+  try {
+    const response = await fetch(`${baseUrl}/api/auth/signout`, {
+      method: 'POST',
+      redirect: 'manual',
+      // JSON evita el preflight/chequeo de formularios nativos de Astro y
+      // ejerce `assertSameOrigin()` (respuesta JSON forbidden).
+      headers: { Origin: 'https://evil.example', 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(15_000),
+    });
+    status = response.status;
+    body = await response.text();
+  } catch (error) {
+    failures.push(`POST /api/auth/signout falló: ${describeError(error)}`);
+    return { route: 'POST /api/auth/signout (CSRF Origin inválido)', status, failures };
+  }
+
+  if (status !== 403) {
+    failures.push(`se esperaba 403 para Origin inválido, recibió ${status}`);
+  }
+  try {
+    const parsed = JSON.parse(body);
+    if (parsed?.ok !== false || parsed?.error?.code !== 'forbidden') {
+      failures.push(`respuesta CSRF inesperada: ${body.slice(0, 160)}`);
+    }
+  } catch {
+    failures.push(`respuesta CSRF no es JSON: ${body.slice(0, 160)}`);
+  }
+  return { route: 'POST /api/auth/signout (CSRF Origin inválido)', status, failures };
+}
+
+async function probeCsrfValidOrigin(baseUrl) {
+  const failures = [];
+  let status = 0;
+  let body = '';
+  try {
+    const response = await fetch(`${baseUrl}/api/auth/signout`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { Origin: APP_URL, 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(15_000),
+    });
+    status = response.status;
+    body = await response.text();
+  } catch (error) {
+    failures.push(`POST /api/auth/signout falló: ${describeError(error)}`);
+    return { route: 'POST /api/auth/signout (Origin válido)', status, failures };
+  }
+
+  if (status === 403) {
+    failures.push(`Origin válido (${APP_URL}) fue rechazado por CSRF (403)`);
+  }
+  if (status >= 500) failures.push(`devolvió ${status} (5xx)`);
+  return { route: 'POST /api/auth/signout (Origin válido)', status, failures };
+}
+
 async function run() {
   if (!existsSync(ASTRO_BIN)) {
     throw new Error(`No se encontró el binario de Astro en ${ASTRO_BIN}; ejecuta npm ci.`);
   }
-  if (MODE === 'preview' && !existsSync(resolve(ROOT, 'dist', 'server', 'entry.mjs'))) {
-    throw new Error('No hay build para preview; ejecuta `npm run build` antes de `npm run test:smoke:preview`.');
+  if (MODE === 'preview') {
+    requireCloudflareBuild('npm run test:smoke:preview');
   }
 
   const port = await findFreePort();
@@ -233,6 +296,8 @@ async function run() {
     for (const route of routes) {
       results.push(await probeRoute(baseUrl, route));
     }
+    results.push(await probeCsrf(baseUrl));
+    results.push(await probeCsrfValidOrigin(baseUrl));
 
     const logFailures = ERROR_PATTERNS.filter((pattern) => pattern.test(getLogs()));
     for (const pattern of logFailures) {
@@ -240,7 +305,7 @@ async function run() {
     }
 
     const failed = results.filter((result) => result.failures.length > 0);
-    console.log(`\nSmoke ${MODE} (${routes.length} rutas, servidor fresco en ${baseUrl})`);
+    console.log(`\nSmoke ${MODE} (${routes.length} rutas + CSRF, servidor fresco en ${baseUrl})`);
     for (const result of results) {
       const icon = result.failures.length === 0 ? '✔' : '✘';
       const status = result.status ? ` [${result.status}]` : '';
@@ -252,7 +317,7 @@ async function run() {
       console.error(`--- logs del servidor (últimas líneas) ---\n${getLogs().slice(-2000)}`);
       process.exitCode = 1;
     } else {
-      console.log(`\n✅ Smoke ${MODE} OK: ${routes.length}/${routes.length} rutas.`);
+      console.log(`\n✅ Smoke ${MODE} OK: ${routes.length}/${routes.length} rutas + CSRF.`);
     }
   } finally {
     await stopServer(child);

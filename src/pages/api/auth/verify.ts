@@ -43,7 +43,7 @@ export const POST: APIRoute = apiRoute(async (context) => {
   // Deja la caché lista para que la siguiente navegación no repita
   // `ensure_profile()` (cookie `vc_profile` v2 con `categories`).
   if (profile?.auth_user_id) {
-    writeSessionProfile(context.cookies, profile.auth_user_id, toSessionProfile(profile));
+    await writeSessionProfile(context.cookies, profile.auth_user_id, toSessionProfile(profile));
   }
 
   await recordLoginIntent(context.locals.supabase, next);

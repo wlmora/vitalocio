@@ -16,7 +16,15 @@ const SECRET_PATTERNS = [
 
 function walk(dir) {
   for (const entry of readdirSync(dir)) {
-    if (['node_modules', '.git', '.astro', 'dist', '.codegraph'].includes(entry)) continue;
+    if ([
+      'node_modules',
+      '.git',
+      '.astro',
+      'dist',
+      '.codegraph',
+      '.cloudflare',
+      '.wrangler',
+    ].includes(entry)) continue;
     const full = join(dir, entry);
     if (entry.endsWith(':Zone.Identifier')) {
       violations.push(`[ZONE-ID] ${full}: metadato residual de Windows detectado`);
@@ -98,6 +106,19 @@ function checkSrcFile(file) {
   for (const pattern of SECRET_PATTERNS) {
     if (pattern.test(content)) {
       violations.push(`[SECRET-LEAK] ${file}: patrón de secreto o service_role detectado (${pattern})`);
+    }
+  }
+
+  // Guardrail 6: runtime Workers sin APIs Node-only en módulos de servidor.
+  if (file.startsWith('src/lib/')) {
+    const nodeOnlyPatterns = [
+      { pattern: /['"]node:[a-zA-Z0-9_/-]+['"]/, label: "import/require de 'node:*'" },
+      { pattern: /\bBuffer\b/, label: 'Buffer' },
+    ];
+    for (const { pattern, label } of nodeOnlyPatterns) {
+      if (pattern.test(content)) {
+        violations.push(`[NODE-ONLY] ${file}: uso prohibido de ${label} en runtime Workers`);
+      }
     }
   }
 

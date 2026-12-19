@@ -7,13 +7,15 @@
  *
  * Cómo mide una ruta (JS + CSS que el navegador paga al abrirla):
  *
- * 1. Lee el manifiesto serializado de `dist/server/entry.mjs` y saca, por
- *    ruta, sus `scripts` y `styles` (externos + inline): ahí viven el script
- *    de página, el CSS global y el CSS de las islas.
- * 2. Resuelve el chunk de servidor de la ruta (`entryModules`) y de él lee
- *    los `client:component-path` (las islas). Cada isla se mapea a su chunk
- *    cliente con `entryModules` y se sigue su cierre de imports relativos
- *    (incluidos imports dinámicos de diálogos) más el renderer de Vue.
+ * 1. Lee el manifiesto serializado del Worker (`bundle/entry.mjs` de
+ *    `.cloudflare/output/v1/workers/default/`) y saca, por ruta, sus
+ *    `scripts` y `styles` (externos + inline): ahí viven el script de página,
+ *    el CSS global y el CSS de las islas.
+ * 2. Resuelve el chunk de servidor de la ruta (`entryModules` bajo `bundle/`)
+ *    y de él lee los `client:component-path` (las islas). Cada isla se mapea
+ *    a su chunk cliente en `assets/` con `entryModules` y se sigue su cierre
+ *    de imports relativos (incluidos imports dinámicos de diálogos) más el
+ *    renderer de Vue.
  * 3. Suma el gzip de todo y lo compara con el presupuesto.
  *
  * `/` se verifica aparte con su presupuesto propio de landing: exactamente
@@ -27,16 +29,20 @@
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import {
+  CLIENT_DIST,
+  LANDING_HTML,
+  SERVER_ENTRY,
+  clientFile,
+  requireCloudflareBuild,
+  serverFile,
+} from './lib/build-output.mjs';
 
-const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const CLIENT_DIST = join(ROOT, 'dist/client');
-const ENTRY = join(ROOT, 'dist/server/entry.mjs');
-const LANDING_HTML = join(CLIENT_DIST, 'index.html');
-
-if (!existsSync(ENTRY) || !existsSync(LANDING_HTML)) {
-  console.error('No hay build completo. Ejecuta `npm run build` antes de `npm run check:budgets`.');
+try {
+  requireCloudflareBuild('npm run check:budgets');
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
   process.exit(1);
 }
 
@@ -69,6 +75,8 @@ const FORBIDDEN = [
   '@supabase/supabase-js',
   'SUPABASE_SERVICE_ROLE_KEY',
   'SUPABASE_URL',
+  'SUPABASE_ANON_KEY',
+  'PROFILE_COOKIE_SECRET',
   'service_role',
   '"zod"',
   'zod/v4',
@@ -76,7 +84,7 @@ const FORBIDDEN = [
 
 /* --------------------------- Manifiesto de build ------------------------- */
 
-const entryText = readFileSync(ENTRY, 'utf8');
+const entryText = readFileSync(SERVER_ENTRY, 'utf8');
 
 /** Extrae el objeto literal balanceado que empieza en `idx`. */
 function literalAt(idx) {
@@ -117,7 +125,7 @@ const routeEntries = [];
   }
 }
 
-/** `entryModules`: modulo (ruta fuente) -> chunk construido, relativo a dist/client. */
+/** `entryModules`: modulo (ruta fuente) -> chunk construido, relativo a assets. */
 const entryModulesIdx = entryText.indexOf('"entryModules":');
 const entryModules =
   entryModulesIdx >= 0 ? JSON.parse(literalAt(entryText.indexOf('{', entryModulesIdx))) : {};
@@ -134,10 +142,6 @@ function gzipSize(buffer) {
     gzipCache.set(key, size);
   }
   return size;
-}
-
-function clientFile(manifestPath) {
-  return join(CLIENT_DIST, manifestPath.replace(/^\//, ''));
 }
 
 /** Cierre de imports relativos de un chunk cliente (estaticos y dinamicos). */
@@ -169,7 +173,7 @@ function islandFiles(entry) {
   const pageModule = entryModules['\u0000virtual:astro:page:' + source + suffix];
   if (!pageModule) return [];
 
-  const chunkPath = join(ROOT, 'dist/server', pageModule);
+  const chunkPath = serverFile(pageModule);
   if (!existsSync(chunkPath)) return [];
 
   const chunk = readFileSync(chunkPath, 'utf8');
@@ -270,7 +274,7 @@ function measureLandingDeferred(html) {
 
   for (const [, attrs, inline] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
     const src = /src="([^"]+)"/.exec(attrs)?.[1];
-    const scriptFile = src ? clientFile(src) : join(CLIENT_DIST, 'index.html');
+    const scriptFile = src ? clientFile(src) : LANDING_HTML;
     let code = inline ?? '';
     if (src && existsSync(scriptFile)) code = readFileSync(scriptFile, 'utf8');
 
@@ -369,7 +373,7 @@ const clientFiles = [];
 (function walk(dir) {
   if (!existsSync(dir)) return;
   for (const dirent of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, dirent.name);
+    const full = resolve(dir, dirent.name);
     if (dirent.isDirectory()) walk(full);
     else if (/\.(js|css)$/.test(dirent.name)) clientFiles.push(full);
   }

@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { apiRoute, apiSuccess, assertSameOrigin, readJson } from '../../../lib/api';
-import { env } from '../../../lib/env';
+import { getEnv } from '../../../lib/env';
 import { otpRequestSchema } from '../../../lib/schemas';
 import { LOGIN_PATH, PORTAL_PATH, sanitizeNext } from '../../../lib/urls';
 
@@ -26,7 +26,7 @@ export const POST: APIRoute = apiRoute(async (context) => {
     email,
     options: {
       shouldCreateUser: true,
-      emailRedirectTo: `${env.APP_URL}/auth/callback?next=${encodeURIComponent(next)}`,
+      emailRedirectTo: `${getEnv().APP_URL}/auth/callback?next=${encodeURIComponent(next)}`,
     },
   });
 
